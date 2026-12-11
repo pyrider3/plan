@@ -1,0 +1,8 @@
+# 本地数据和密钥，绝不提交
+data/
+pdata/
+*.json.bak
+secrets.json
+data.json
+node_modules/
+.DS_Store

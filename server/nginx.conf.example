@@ -1,0 +1,49 @@
+# nginx 站点配置示例。把 plan.example.com 换成你的域名，
+# 放进 /etc/nginx/sites-available/ 并启用，然后用 certbot --nginx 加 HTTPS。
+server {
+    listen 80;
+    listen [::]:80;
+    server_name plan.example.com;
+    root /var/www/plan;
+    index index.html;
+    charset utf-8;
+    location = /index.html { add_header Cache-Control "no-cache"; }
+    location = /sw.js { add_header Cache-Control "no-cache"; }
+    location / { try_files $uri $uri/ /index.html; }
+
+    # 后端：数据、登录、提醒、agent 接口
+    location /api/ {
+        proxy_pass http://127.0.0.1:8787;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        client_max_body_size 8m;
+    }
+    # 实时同步（SSE）：不能缓冲，连接要保持
+    location = /api/events {
+        proxy_pass http://127.0.0.1:8787;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 1h;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+    }
+    # MCP：/mcp/<令牌> 这种地址里带着令牌，不写访问日志
+    location ^~ /mcp/ {
+        access_log off;
+        proxy_pass http://127.0.0.1:8787;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        client_max_body_size 2m;
+    }
+    location = /mcp {
+        proxy_pass http://127.0.0.1:8787;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        client_max_body_size 2m;
+    }
+
+    gzip on;
+    gzip_types text/html image/svg+xml text/css application/javascript application/json text/markdown application/manifest+json;
+}

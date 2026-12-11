@@ -1,0 +1,28 @@
+[Unit]
+Description=规划 · 服务器（数据、登录、提醒、agent 接口）
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=plan
+Group=plan
+Environment=PLAN_DATA=/var/lib/plan
+Environment=PLAN_INDEX=/var/www/plan/index.html
+Environment=PLAN_ORIGIN=https://plan.example.com
+Environment=PLAN_PORT=8787
+ExecStart=/usr/bin/node /opt/plan/server.js
+Restart=always
+RestartSec=2
+StateDirectory=plan
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+
+[Install]
+WantedBy=multi-user.target

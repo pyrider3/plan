@@ -1,0 +1,7 @@
+#!/bin/sh
+# 设置或修改「规划」的登录密码。改完后所有设备需要重新登录。
+# 先停服务，免得运行中的服务把旧数据写回去覆盖新密码。
+set -e
+systemctl stop plan
+runuser -u plan -- env PLAN_DATA=/var/lib/plan PLAN_INDEX=/var/www/plan/index.html /usr/bin/node /opt/plan/server.js passwd || true
+systemctl start plan
