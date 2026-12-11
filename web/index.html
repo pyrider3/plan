@@ -31,9 +31,9 @@ LAYOUT: 电脑上左侧收件箱、右侧时间轴；手机上顶部一周日期
   --bg:light-dark(#fbfaf6,#000000);--bg2:light-dark(#f0eee8,#1c1c1e);--surf:light-dark(#ffffff,#101011);
   --ink:light-dark(#111111,#f5f5f7);--mute:light-dark(#67645c,#98989f);
   --line:light-dark(#e7e4dc,#2c2c2e);--line2:light-dark(#f3f1eb,#1c1c1e);--hover:light-dark(#ebe8e0,#2c2c2e);
-  --blk:light-dark(#e9e6dd,#0f2847);--smute:light-dark(#b8b4aa,#6e6e73);
-  /* 没挂周目标的日程：浅色是暖灰块黑字；深色是苹果蓝（深蓝底、亮蓝字、左边一道蓝条） */
-  --bkf:light-dark(#111111,#5eb0ff);--bkbar:light-dark(transparent,#0a84ff);--acc:#ffd43b;--red:light-dark(#e03131,#ff453a);--now:light-dark(#e5484d,#ff453a);
+  --blk:light-dark(#e9e6dd,#262628);--smute:light-dark(#b8b4aa,#6e6e73);
+  /* 没挂周目标的日程：灰块、正文色字，没有竖条 */
+  --bkf:var(--ink);--bkbar:transparent;--acc:#ffd43b;--red:light-dark(#e03131,#ff453a);--now:light-dark(#e5484d,#ff453a);
   /* solid：选中态/主按钮（浅色是黑底白字，深色反过来是米白底深字）；pill：带黄字的深色胶囊（今天、现在） */
   --solid:light-dark(#111111,#f5f5f7);--on:light-dark(#ffffff,#000000);
   --pill:light-dark(#111111,#2c2c2e);--onpill:light-dark(#ffffff,#f5f5f7);
@@ -42,7 +42,7 @@ LAYOUT: 电脑上左侧收件箱、右侧时间轴；手机上顶部一周日期
   --shadow:light-dark(rgba(0,0,0,.14),rgba(0,0,0,.5));
   /* 左边规划栏：浅色是灰底白卡；深色是更深的底、亮一级的卡，层次不倒过来 */
   --panel:light-dark(#f0eee8,#000000);--card:light-dark(#ffffff,#1c1c1e);
-  --g0:light-dark(#a9dcff,#40c8e0);--g1:light-dark(#ffc9a8,#ff9f0a);--g2:light-dark(#b4edc0,#30d158);--g3:light-dark(#d5c9ff,#bf5af2);--g4:light-dark(#ffc1d9,#ff375f);--g5:light-dark(#f3dc8a,#ffd60a);
+  --g0:light-dark(#a9dcff,#0a84ff);--g1:light-dark(#ffc9a8,#ff9f0a);--g2:light-dark(#b4edc0,#30d158);--g3:light-dark(#d5c9ff,#bf5af2);--g4:light-dark(#ffc1d9,#ff375f);--g5:light-dark(#f3dc8a,#ffd60a);
   --H:48px;--gut:52px;--r:16px;
   --f:"Outfit","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
   --sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px)}
@@ -3515,7 +3515,7 @@ function menuGoalsHTML() {
   }).join('');
 }
 function menuWeekHead() { const t = C.weekStart(today()); return (menuWeek === t ? '本周' : menuWeek === C.addDays(t, 7) ? '下周' : menuWeek === C.addDays(t, -7) ? '上周' : (+menuWeek.slice(5, 7)) + '月' + (+menuWeek.slice(8)) + '日那周') + ' · 第' + C.isoWeek(menuWeek) + '周'; }
-const BUILD = 'v1211-42';
+const BUILD = 'v1211-43';
 // iOS 有时不理 CSS，长按还是会开始选字：输入框以外一律拦掉
 document.addEventListener('selectstart', (e) => { const t = e.target.nodeType === 1 ? e.target : e.target.parentElement; if (!t || !t.closest('input,textarea,[contenteditable],.st-code code,.selectable')) e.preventDefault(); });
 const motionTag = () => (M.on() ? '动效开' : M.reduced() ? '动效关（系统减弱或设置）' : '动效关');
