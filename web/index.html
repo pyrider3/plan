@@ -214,6 +214,10 @@ main{--calbg:var(--surf)}
 .blk .bt{font-weight:700;overflow-wrap:anywhere}
 .blk .bm{color:inherit;opacity:.68;font-size:11.5px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 .blk.short{padding-top:2px;padding-bottom:0}.blk.short .bm{display:none}.blk.short .bt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.blk.short .chk{top:50%;margin-top:-8px}
+.blk.tiny{display:flex;align-items:center;padding:0 6px 0 24px;font-size:12px;line-height:1;border-radius:8px}
+.blk.tiny .chk{left:6px;width:13px;height:13px;margin-top:-6.5px;border-width:1.8px}
+.blk.tiny .bt{min-width:0}
 /* 窄块（并排或叠放的、或者列很窄）：小勾放左上，标题紧挨着放在第一行——叠放时露出来的正好是块的顶部，
  * 标题必须在那里；标题最多两行，时间一行，放不下就省略号，不再一个字一行 */
 .blk.narrow{padding:4px 4px 2px 21px;font-size:12px;line-height:1.22}
@@ -223,6 +227,7 @@ main{--calbg:var(--surf)}
 /* 窄而且矮（或宽度不到 60px）：只留一行标题 */
 .blk.narrow.ncomp{padding-top:3px}.blk.narrow.ncomp .bt{display:block;white-space:nowrap;text-overflow:ellipsis}.blk.narrow.ncomp .bm{display:none}
 .blk.narrow.short{padding:1px 4px 0 21px}.blk.narrow.short .chk{top:50%;margin-top:-7px}
+.blk.narrow.tiny{padding:0 4px 0 20px}.blk.narrow.tiny .chk{left:4px;width:12px;height:12px;margin-top:-6px}
 /* 极窄：只留一个勾，名字靠悬停或点开看 */
 .blk.xnarrow{padding:0}.blk.xnarrow .bt,.blk.xnarrow .bm{display:none}.blk.xnarrow .chk{left:50%;margin-left:-7px}
 .blk{transition:opacity .25s,transform .32s cubic-bezier(.3,0,.3,1),box-shadow .2s,background-color .3s,color .3s}
@@ -1540,6 +1545,7 @@ async function toggleDone(id) {
 /* ================= 渲染 ================= */
 /* 时间轴视图：可见天数，以及左右各多画几天做缓冲 */
 const SPAN = { day: 1, d2: 2, d3: 3, week: 7 };
+const MINH = 20; // 日程块最矮多高（像素）
 const isTL = (v) => (v || S.view) in SPAN;
 const span = () => SPAN[S.view] || 1;
 const bufOf = (n) => Math.max(n, 3);
@@ -1696,9 +1702,9 @@ function calHTML(days) {
     for (const it of L) { if (it.level !== 'daily') continue; const sg = C.segmentOnDay(it, d, tz()); if (sg) segs.push(Object.assign(sg, { it })); }
     C.layoutColumns(segs); cascade(segs);
     const blocks = segs.map((sg) => {
-      const it = sg.it, top = sg.s / 60 * h, ht = Math.max(14, (sg.e - sg.s) / 60 * h - 1);
+      const it = sg.it, top = sg.s / 60 * h, ht = Math.max(MINH, (sg.e - sg.s) / 60 * h - 1);
       const v = C.view(it, tz());
-      return `<div class="blk ${it.done ? 'done' : ''} ${colorOf(it)} ${ht < 34 ? 'short' : ''}" title="${esc(it.title)}" data-id="${it.id}" data-k="b${it.id}@${d}" data-s="${sg.s}" data-e="${sg.e}" style="top:${top}px;height:${ht}px;${cascadeCss(sg)}">
+      return `<div class="blk ${it.done ? 'done' : ''} ${colorOf(it)} ${ht < 34 ? 'short' : ''} ${ht < 26 ? 'tiny' : ''}" title="${esc(it.title)}" data-id="${it.id}" data-k="b${it.id}@${d}" data-s="${sg.s}" data-e="${sg.e}" style="top:${top}px;height:${ht}px;${cascadeCss(sg)}">
         <button class="chk" data-act="toggle" data-id="${it.id}" aria-label="勾完成"></button>
         <div class="bt"><span>${esc(it.title)}</span></div><div class="bm">${v.start === v.end ? v.start.slice(11) : v.start.slice(11) + '–' + v.end.slice(11)}${sg.contEnd ? ' →' : ''}</div><div class="rs"></div><div class="rs t"></div></div>`;
     }).join('');
@@ -2008,7 +2014,7 @@ function openEditor(item, defaults) {
       const b = b0 >= a ? b0 : 1440, h = H();
       if (!draft) { draft = document.createElement('div'); draft.className = 'slot sel eddraft'; draft.innerHTML = '<b></b><span></span>'; }
       const fresh = draft.parentNode !== col; if (fresh) col.appendChild(draft);
-      draft.style.transform = `translateY(${a / 60 * h}px)`; draft.style.height = Math.max(14, (b - a) / 60 * h - 1) + 'px';
+      draft.style.transform = `translateY(${a / 60 * h}px)`; draft.style.height = Math.max(MINH, (b - a) / 60 * h - 1) + 'px';
       { const dh = (b - a) / 60 * h; draft.classList.toggle('short', dh < 34); draft.classList.toggle('tiny', dh < 18); }
       if (fresh && draftFrom && draftFrom.date === d && draftFrom.ty && (draftFrom.ty !== draft.style.transform || draftFrom.h !== draft.style.height)) M.anim(draft, [{ transform: draftFrom.ty, height: draftFrom.h }, { transform: draft.style.transform, height: draft.style.height }], M.SPR.snappy);
       draftFrom = null;
@@ -2610,7 +2616,7 @@ function loop() {
       f.ox = f.fx * f.w; f.oy = f.fy * f.h;
       f.el.style.width = f.w.toFixed(1) + 'px'; f.el.style.height = f.h.toFixed(1) + 'px';
       f.el.style.transformOrigin = f.ox.toFixed(1) + 'px ' + f.oy.toFixed(1) + 'px';
-      f.blk.classList.toggle('short', f.h < 34);
+      f.blk.classList.toggle('short', f.h < 34); f.blk.classList.toggle('tiny', f.h < 26);
     }
     if (f) {
       const vx = drag.x - f.lx; f.lx = drag.x;
@@ -2626,7 +2632,7 @@ const rangeHM = (s, e) => (s === e ? C.minToHM(s) : C.minToHM(s) + '–' + C.min
 function slotLabel(s, e) { return rangeHM(s, e) + (e - s >= 30 ? ' · ' + hrs(e - s) + 'h' : ''); }
 let draftFrom = null;
 function showSlot(col, s, e, cls, title, vis) {
-  const h = H(), vs = vis ? vis[0] : s, ve = vis ? vis[1] : e, top = vs / 60 * h, ht = Math.max(14, (ve - vs) / 60 * h - 1);
+  const h = H(), vs = vis ? vis[0] : s, ve = vis ? vis[1] : e, top = vs / 60 * h, ht = Math.max(MINH, (ve - vs) / 60 * h - 1);
   if (!slotEl) { slotEl = document.createElement('div'); slotEl.innerHTML = '<b></b><span></span>'; }
   slotEl.className = 'slot ' + (cls || '') + (ht < 34 ? ' short' : '') + (ht < 18 ? ' tiny' : '');
   if (slotEl.parentNode !== col) {
@@ -2685,7 +2691,7 @@ function update() {
     p = { date: drag.date, s, e, resize: true, edge: drag.edge };
     // 块的边跟着手指走（只动 transform 和高度），吸附后的时间显示在标签和虚线框上
     drag.el.style.transform = rs !== sg.s ? `translateY(${((rs - sg.s) / 60 * hh).toFixed(1)}px)` : '';
-    drag.el.style.height = Math.max(14, (re - rs) / 60 * hh - 1) + 'px';
+    drag.el.style.height = Math.max(MINH, (re - rs) / 60 * hh - 1) + 'px';
     const bm = $('.bm', drag.el); if (bm) bm.textContent = rangeHM(s, e);
     const u = $('.selui'); if (u) { layoutSel(u, rs, re); const lab = $('.sellab', u); if (lab) lab.textContent = rangeHM(s, e) + (e > s ? ' · ' + hrs(e - s) + 'h' : ''); }
     hideSlot();
@@ -2706,7 +2712,7 @@ function update() {
     const f = drag.fl;
     if (f && f.morph) {
       const adEl = p && p.allDay ? adcAt(xc, y) : null;
-      if (p && p.date) { f.tw = c.el.getBoundingClientRect().width - 3; f.th = Math.max(14, (Math.min(1440, p.e) - p.s) / 60 * H() - 1); }
+      if (p && p.date) { f.tw = c.el.getBoundingClientRect().width - 3; f.th = Math.max(MINH, (Math.min(1440, p.e) - p.s) / 60 * H() - 1); }
       else if (adEl) { f.tw = adEl.getBoundingClientRect().width - 6; f.th = 24; }
       else { f.tw = f.w0; f.th = f.h0; }
       f.el.classList.toggle('asblk', !!(p && (p.date || p.allDay)));
@@ -2939,8 +2945,8 @@ function fitBlocks() { const m7 = isMobile() && !!$('#main .cal.n7'); /* 手机�
 { let fbRaf = 0; new ResizeObserver(() => { if (!fbRaf) fbRaf = requestAnimationFrame(() => { fbRaf = 0; fitBlocks(); }); }).observe($('#main')); }
 function rescale(h) {
   $$('.col .blk[data-s]').forEach((b) => {
-    const s = +b.dataset.s, e = +b.dataset.e, ht = Math.max(14, (e - s) / 60 * h - 1);
-    b.style.top = (s / 60 * h) + 'px'; b.style.height = ht + 'px'; b.classList.toggle('short', ht < 34);
+    const s = +b.dataset.s, e = +b.dataset.e, ht = Math.max(MINH, (e - s) / 60 * h - 1);
+    b.style.top = (s / 60 * h) + 'px'; b.style.height = ht + 'px'; b.classList.toggle('short', ht < 34); b.classList.toggle('tiny', ht < 26);
   });
   placeNow(h);
   const u = $('.selui'); if (u && u.dataset.s != null) layoutSel(u, +u.dataset.s, +u.dataset.e);
@@ -3301,7 +3307,7 @@ function wireHandle(hd) {
 }
 function layoutSel(u, s, e) {
   if (!u) return; const hh = H(); u.dataset.s = s; u.dataset.e = e;
-  u.style.transform = `translateY(${s / 60 * hh}px)`; u.style.height = Math.max(14, (e - s) / 60 * hh - 1) + 'px';
+  u.style.transform = `translateY(${s / 60 * hh}px)`; u.style.height = Math.max(MINH, (e - s) / 60 * hh - 1) + 'px';
 }
 function selectBlock(id, date) { S.sel = { id, date }; placeSel(true); M.haptic(5); DBG.log('select ' + id + ($('.selui') ? ' (handles shown)' : ' (no handles!)')); }
 function clearSel() { if (!S.sel) return; S.sel = null; placeSel(); DBG.log('deselect'); }
@@ -3503,7 +3509,7 @@ function menuGoalsHTML() {
   }).join('');
 }
 function menuWeekHead() { const t = C.weekStart(today()); return (menuWeek === t ? '本周' : menuWeek === C.addDays(t, 7) ? '下周' : menuWeek === C.addDays(t, -7) ? '上周' : (+menuWeek.slice(5, 7)) + '月' + (+menuWeek.slice(8)) + '日那周') + ' · 第' + C.isoWeek(menuWeek) + '周'; }
-const BUILD = 'v1211-40';
+const BUILD = 'v1211-41';
 // iOS 有时不理 CSS，长按还是会开始选字：输入框以外一律拦掉
 document.addEventListener('selectstart', (e) => { const t = e.target.nodeType === 1 ? e.target : e.target.parentElement; if (!t || !t.closest('input,textarea,[contenteditable],.st-code code,.selectable')) e.preventDefault(); });
 const motionTag = () => (M.on() ? '动效开' : M.reduced() ? '动效关（系统减弱或设置）' : '动效关');
