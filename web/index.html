@@ -3541,7 +3541,7 @@ function menuGoalsHTML() {
   }).join('');
 }
 function menuWeekHead() { const t = C.weekStart(today()); return (menuWeek === t ? '本周' : menuWeek === C.addDays(t, 7) ? '下周' : menuWeek === C.addDays(t, -7) ? '上周' : (+menuWeek.slice(5, 7)) + '月' + (+menuWeek.slice(8)) + '日那周') + ' · 第' + C.isoWeek(menuWeek) + '周'; }
-const BUILD = 'v1211-45';
+const BUILD = 'v1211-46';
 // iOS 有时不理 CSS，长按还是会开始选字：输入框以外一律拦掉
 document.addEventListener('selectstart', (e) => { const t = e.target.nodeType === 1 ? e.target : e.target.parentElement; if (!t || !t.closest('input,textarea,[contenteditable],.st-code code,.selectable')) e.preventDefault(); });
 const motionTag = () => (M.on() ? '动效开' : M.reduced() ? '动效关（系统减弱或设置）' : '动效关');
@@ -3747,9 +3747,21 @@ function startSync() {
     es.addEventListener('ping', (e) => seen(e.data));
   };
   const check = async () => { try { const m = await ApiStore.req('GET', '/api/me'); if (m.rev > ApiStore.rev || pending) pull(); } catch (e) { if (e.unauth) showLogin(); } };
-  const wake = () => { if (document.hidden) return; open(); check(); };
-  open();
-  setInterval(() => { if (pending) pull(); }, 1000);
+  // 新版本：主屏幕 App 在后台不会重新加载，切回来时看一眼服务器上的版本号，不一样就在空闲时自己刷新
+  let newBuild = false, lastVer = 0;
+  const verCheck = async () => {
+    if (newBuild || Date.now() - lastVer < 60000) return; lastVer = Date.now();
+    try {
+      const t = await (await fetch('/index.html', { cache: 'no-cache' })).text();
+      const m = t.match(/const BUILD = '([^']+)'/);
+      if (m && m[1] !== BUILD) newBuild = true;
+    } catch (e) {}
+  };
+  const upgrade = () => { if (newBuild && !document.hidden && !busy() && !$('#modal').innerHTML && !$('.scrim')) location.reload(); };
+  const wake = () => { if (document.hidden) return; open(); check(); verCheck(); };
+  open(); setTimeout(verCheck, 5000);
+  setInterval(() => { if (pending) pull(); upgrade(); }, 1000);
+  setInterval(() => { if (!document.hidden) verCheck(); }, 600000);
   setInterval(() => { if (!document.hidden && Date.now() - beat > 45000) wake(); }, 10000);
   setInterval(() => { if (!document.hidden) check(); }, 30000);
   document.addEventListener('visibilitychange', wake);
