@@ -399,6 +399,9 @@ textarea.code{width:100%;height:160px;font:12px/1.4 ui-monospace,monospace;borde
 .mm-wk span{font-size:13px;font-weight:800;color:var(--mute);font-variant-numeric:tabular-nums}
 .mm-wk button{width:40px;height:32px;border-radius:16px;font-size:20px;font-weight:700;color:var(--ink)}
 .mm-wk button:active{background:var(--surf)}
+.jumpd{position:relative;display:grid;place-items:center;cursor:pointer;color:var(--ink)}
+.mm-jump{position:relative;display:flex;align-items:center;gap:4px;height:32px;padding:0 10px;border-radius:16px;cursor:pointer}.mm-jump:active{background:var(--surf)}.mm-jump i{font-style:normal;font-size:10px;color:var(--mute)}
+.mm-jump input,.jumpd input{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;opacity:0;font-size:16px;cursor:pointer;-webkit-appearance:none;appearance:none;background:transparent}
 .mm-stripwrap{overflow:hidden;margin:0 -10px;padding:0 10px}
 .mm-card .wstrip{padding:0;gap:4px;touch-action:pan-y}
 .mm-card .ws{height:62px;border-radius:16px;background:var(--surf)}
@@ -768,6 +771,7 @@ body:not(.zoomable) .zoomc{visibility:hidden}
         <button class="ib" id="prev" aria-label="上一段">‹</button>
         <button class="txt" id="today">今天</button>
         <button class="ib" id="next" aria-label="下一段">›</button>
+        <label class="ib jumpd" title="跳到任意日期"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><input type="date" id="jumpIn" aria-label="跳到任意日期"></label>
       </div>
       <h1 id="title">规划</h1>
     </div>
@@ -1756,7 +1760,7 @@ function listHTML() {
   if (f.tag) its = its.filter((it) => it.tags.includes(f.tag));
   if (f.q) its = its.filter((it) => (it.title + ' ' + it.note + ' ' + it.people.join(' ')).toLowerCase().includes(f.q.toLowerCase()));
   const key = (it) => (it.start ? C.view(it, tz()).start || C.view(it, tz()).date : '');
-  its.sort((a, b) => (!a.start) - (!b.start) || key(b).localeCompare(key(a)));
+  its.sort((a, b) => (!a.start) - (!b.start) || key(a).localeCompare(key(b)));
   const lim = S.listLimit || 200;
   const rows = its.slice(0, lim).map((it) => {
     const v = C.view(it, tz());
@@ -3404,6 +3408,9 @@ function samePeriod(a, b) {
   if (v === 'month') return a.slice(0, 7) === b.slice(0, 7);
   return a === b;
 }
+{ const ji = $('#jumpIn');
+  ji.addEventListener('click', (e) => { ji.value = S.cursor; try { ji.showPicker(); e.preventDefault(); } catch (x) {} });
+  ji.addEventListener('change', () => { if (/^\d{4}-\d{2}-\d{2}$/.test(ji.value)) goDate(ji.value); }); }
 $('#today').onclick = () => {
   const t = today(), sc = $('.scroller');
   if (samePeriod(S.cursor, t)) {
@@ -3539,7 +3546,7 @@ function menuGoalsHTML() {
   }).join('');
 }
 function menuWeekHead() { const t = C.weekStart(today()); return (menuWeek === t ? '本周' : menuWeek === C.addDays(t, 7) ? '下周' : menuWeek === C.addDays(t, -7) ? '上周' : (+menuWeek.slice(5, 7)) + '月' + (+menuWeek.slice(8)) + '日那周') + ' · 第' + C.isoWeek(menuWeek) + '周'; }
-const BUILD = 'v1211-47';
+const BUILD = 'v1211-48';
 // iOS 有时不理 CSS，长按还是会开始选字：输入框以外一律拦掉
 document.addEventListener('selectstart', (e) => { const t = e.target.nodeType === 1 ? e.target : e.target.parentElement; if (!t || !t.closest('input,textarea,[contenteditable],.st-code code,.selectable')) e.preventDefault(); });
 const motionTag = () => (M.on() ? '动效开' : M.reduced() ? '动效关（系统减弱或设置）' : '动效关');
@@ -3556,7 +3563,7 @@ function menuHTML() {
     </div>
     ${od ? `<button class="mm-alert" data-mact="carry"><span>${od} 条过期未完成</span><span>顺延 ›</span></button>` : ''}
     <section class="mm-card">
-      <div class="mm-wk"><button data-mact="wk" data-d="-1" aria-label="上一周">‹</button><span id="mmWeek">${menuWeekHead()}</span><button data-mact="wk" data-d="1" aria-label="下一周">›</button></div>
+      <div class="mm-wk"><button data-mact="wk" data-d="-1" aria-label="上一周">‹</button><label class="mm-jump"><span id="mmWeek">${menuWeekHead()}</span><i aria-hidden="true">▾</i><input type="date" id="mmJump" value="${S.view === 'day' ? S.cursor : today()}" aria-label="跳到任意日期"></label><button data-mact="wk" data-d="1" aria-label="下一周">›</button></div>
       <div class="mm-stripwrap"><div class="wstrip" id="mmStrip">${menuStripHTML()}</div></div>
       <div class="mm-goals" id="mmGoals">${menuGoalsHTML()}</div>
     </section>
@@ -3612,15 +3619,19 @@ function openMenu() {
       closeModal();
       if (a === 'today') return $('#today').click();
       if (a === 'view') return pickView(b.dataset.v);
-      if (a === 'day') {
-        const d = b.dataset.date;
-        if (!isTL()) { S.cursor = d; return setView('day'); }
-        const nd = S.view === 'week' ? C.weekStart(d) : d;
-        if (nd === S.cursor) return;
-        const dir = nd > S.cursor ? 'next' : 'prev'; S.cursor = nd; return M.transition(dir, () => render());
-      }
+      if (a === 'day') return goDate(b.dataset.date);
     });
+    const jp = $('#mmJump', sh);
+    jp.addEventListener('change', () => { const d = jp.value; if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return; closeModal(); goDate(d); });
   });
+}
+// 跳到任意一天：时间轴视图里滚到那一天，月视图翻到那个月，列表切到日视图
+function goDate(d) {
+  if (S.view === 'month') { if (d.slice(0, 7) === S.cursor.slice(0, 7)) return; const dir = d > S.cursor ? 'next' : 'prev'; S.cursor = d; return M.transition(dir, () => render()); }
+  if (!isTL()) { S.cursor = d; return setView('day'); }
+  const nd = S.view === 'week' ? C.weekStart(d) : d;
+  if (nd === S.cursor) return;
+  const dir = nd > S.cursor ? 'next' : 'prev'; S.cursor = nd; return M.transition(dir, () => render());
 }
 // 左下菜单：像 Apple 日历那样从按钮上方弹出一张小卡片
 const PIC = {
