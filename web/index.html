@@ -238,15 +238,15 @@ main{--calbg:var(--surf)}
 .blk.done,.blk.g.done{background:var(--bg2);color:var(--mute);box-shadow:0 0 0 1.5px var(--calbg,var(--surf))}
 .blk .bt span,.li .lt b span{background:linear-gradient(currentColor,currentColor) no-repeat 0 58%/0 1.5px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 .blk.done .bt span,.li.done .lt b span{background-size:100% 1.5px}
-.blk.cur{box-shadow:0 0 0 2.5px var(--ink),0 8px 20px rgba(0,0,0,.14);z-index:3}
+.blk.cur{box-shadow:inset 0 0 0 2.5px var(--ink),0 0 0 1.5px var(--calbg,var(--surf)),0 8px 20px rgba(0,0,0,.14);z-index:3}
 .blk.cur::after{content:"";position:absolute;inset:-1px;border-radius:inherit;box-shadow:inset 0 0 0 3px var(--acc);animation:breathe 2.4s ease-in-out infinite;pointer-events:none}
 @keyframes breathe{50%{opacity:.1}}
 .elapsed{position:absolute;inset:0;z-index:-1;transform-origin:top;transform:scaleY(0);background:var(--tint);opacity:.9;transition:transform 1s linear;pointer-events:none}
 .blk.lifted{opacity:.35;outline:2px dashed var(--ink);outline-offset:-2px;box-shadow:none}
 .blk.pressing,.ibx-item.pressing{transform:scale(.95)}
-.blk.resizing{z-index:20;transition:none!important;box-shadow:0 10px 24px rgba(0,0,0,.18),0 0 0 2.5px var(--ink)}
+.blk.resizing{z-index:20;transition:none!important;box-shadow:0 10px 24px rgba(0,0,0,.18),inset 0 0 0 2.5px var(--ink),0 0 0 1.5px var(--calbg,var(--surf))}
 .blk.resizing .rs::after{opacity:1}
-@media (hover:hover){.col .blk:not(.lifted):not(.resizing):hover{transform:translateY(-1px);box-shadow:0 6px 16px rgba(0,0,0,.12),0 0 0 1.5px var(--surf)}.col .blk.cur:hover{box-shadow:0 0 0 2.5px var(--ink),0 8px 20px rgba(0,0,0,.16)}}
+@media (hover:hover){.col .blk:not(.lifted):not(.resizing):hover{transform:translateY(-1px);box-shadow:0 6px 16px rgba(0,0,0,.12),0 0 0 1.5px var(--surf)}.col .blk.cur:hover{box-shadow:inset 0 0 0 2.5px var(--ink),0 0 0 1.5px var(--calbg,var(--surf)),0 8px 20px rgba(0,0,0,.16)}}
 .landflash{position:absolute;inset:0;border-radius:inherit;background:var(--acc);opacity:0;pointer-events:none;z-index:1}
 .blk.justdone{animation:donefade .7s ease both}
 @keyframes donefade{from{opacity:1}}
@@ -272,7 +272,7 @@ main{--calbg:var(--surf)}
 .rs.t{top:0;bottom:auto;height:7px}.rs.t::after{bottom:auto;top:2px}
 /* 很短的块：只留底边 4px 调结束时间，其余都能拖动 */
 .blk.short .rs{height:4px}.blk.short .rs.t{display:none}.blk.short .rs::after{display:none}
-.blk.selected{touch-action:none;z-index:6;box-shadow:0 0 0 2.5px var(--ink),0 8px 20px rgba(0,0,0,.14)}
+.blk.selected{touch-action:none;z-index:6;box-shadow:inset 0 0 0 2.5px var(--ink),0 0 0 1.5px var(--calbg,var(--surf)),0 8px 20px rgba(0,0,0,.14)}
 .selui{position:absolute;top:0;z-index:22;pointer-events:none}
 .hd{position:absolute;width:56px;height:56px;pointer-events:auto;touch-action:none;display:grid;place-items:center;cursor:ns-resize;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;z-index:1}
 .hd.t{top:-28px;right:-2px}.hd.b{bottom:-28px;left:14px}
@@ -540,7 +540,7 @@ textarea.code{width:100%;height:160px;font:12px/1.4 ui-monospace,monospace;borde
 .slot.short b{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
 .slot.short span{flex:none;font-size:10px;opacity:.75}
 .slot.tiny{border-width:1.5px;padding-left:6px}.slot.tiny b{font-size:9.5px}.slot.tiny span{font-size:9px}
-.blk.editing{box-shadow:0 0 0 2.5px var(--ink);z-index:5}
+.blk.editing{box-shadow:inset 0 0 0 2.5px var(--ink),0 0 0 1.5px var(--calbg,var(--surf));z-index:5}
 #main{position:relative;view-transition-name:main}
 #title{view-transition-name:title}
 .cal,.month{touch-action:pan-y}
@@ -629,7 +629,8 @@ html[data-motion=reduced] *,html[data-motion=reduced] *::before,html[data-motion
 .ed-sum{margin-top:6px;font-size:14px;font-weight:600;opacity:.7;font-variant-numeric:tabular-nums}
 .ed-sec{margin:0 12px;padding:16px 4px 6px;border-bottom:1.5px solid var(--bg2)}
 .ed-h{font-size:12px;font-weight:800;color:var(--mute);margin:0 0 10px}
-.ed-days,.ed-durs,.ed-goals{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px 10px}
+/* 横向滑动的一排会把伸出边界的东西切掉：上面留 6px，给选中目标外面那圈描边和按下时的缩放留位置（用负外边距抵掉，排版不动） */
+.ed-days,.ed-durs,.ed-goals{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:-6px -16px 0;padding:6px 16px 10px}
 .ed-days::-webkit-scrollbar,.ed-durs::-webkit-scrollbar,.ed-goals::-webkit-scrollbar{display:none}
 .dch,.uch,.gch{position:relative;flex:none;height:38px;padding:0 15px;border-radius:19px;background:var(--bg2);color:var(--ink);font-weight:700;font-size:14px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer}
 .uch{height:34px;padding:0 13px;font-size:13px}
@@ -3540,7 +3541,7 @@ function menuGoalsHTML() {
   }).join('');
 }
 function menuWeekHead() { const t = C.weekStart(today()); return (menuWeek === t ? '本周' : menuWeek === C.addDays(t, 7) ? '下周' : menuWeek === C.addDays(t, -7) ? '上周' : (+menuWeek.slice(5, 7)) + '月' + (+menuWeek.slice(8)) + '日那周') + ' · 第' + C.isoWeek(menuWeek) + '周'; }
-const BUILD = 'v1211-44';
+const BUILD = 'v1211-45';
 // iOS 有时不理 CSS，长按还是会开始选字：输入框以外一律拦掉
 document.addEventListener('selectstart', (e) => { const t = e.target.nodeType === 1 ? e.target : e.target.parentElement; if (!t || !t.closest('input,textarea,[contenteditable],.st-code code,.selectable')) e.preventDefault(); });
 const motionTag = () => (M.on() ? '动效开' : M.reduced() ? '动效关（系统减弱或设置）' : '动效关');
