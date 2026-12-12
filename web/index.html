@@ -1476,11 +1476,11 @@ async function createItem(f, msg, hush) {
         S.items.forEach((x) => { if (x.parentId === tid) x.parentId = real.id; });
         // 临时卡片上有没发完的改动：这些改动排在后面，会按真 id 发出去，先用本地这份
         upsert(cur && (pendingW.get(tid) || 0) > 0 ? Object.assign({}, cur, { id: real.id }) : real);
-        M.hush.add(tid); M.hush.add(real.id); render();
+        M.hush.add(tid); M.hush.add(real.id); bgRender();
       },
       (e) => {
         pendingW.set(tid, pendingW.get(tid) - 1);
-        S.items = S.items.filter((x) => x.id !== tid); render({ flip: true });
+        S.items = S.items.filter((x) => x.id !== tid); bgRender({ flip: true });
         if (e.unauth) return showLogin();
         toast('没建上：' + e.message);
       });
@@ -1491,15 +1491,19 @@ async function createItem(f, msg, hush) {
 /* 改动先在本地生效、马上重画，再在后台存到服务器（不等网络，拖动松手不卡）。
    写入排队按顺序发；同一条还有没发完的改动时，不拿旧的回包覆盖本地；失败就退回去并提示。 */
 let writeQ = Promise.resolve();
+let renderAfterDrag = false;
+// 后台保存回包后的重画：正在拖动时先记下，拖完（finish / cancelDrag）再画
+function bgRender(opts) { if (drag) { renderAfterDrag = true; return; } render(opts); }
+function flushBgRender() { setTimeout(() => { if (renderAfterDrag && !drag) { renderAfterDrag = false; render(); } }, LAND.duration + 60); }
 const pendingW = new Map();
 function saveLater(id, patch, before) {
   pendingW.set(id, (pendingW.get(id) || 0) + 1);
   const job = writeQ.then(() => store.update(realId(id), patch)).then(
-    (it) => { const n = pendingW.get(id) - 1; pendingW.set(id, n); if (n === 0) { const cur = byId(id); upsert(it); if (!cur || JSON.stringify(cur) !== JSON.stringify(it)) render(); } },
+    (it) => { const n = pendingW.get(id) - 1; pendingW.set(id, n); if (n === 0) { const cur = byId(id); upsert(it); if (!cur || JSON.stringify(cur) !== JSON.stringify(it)) bgRender(); } },
     (e) => {
       const n = pendingW.get(id) - 1; pendingW.set(id, n);
       if (e.unauth) return showLogin();
-      const cur = byId(id); if (cur) { const r = { ...cur }; for (const k of Object.keys(patch)) r[k] = before[k]; if ('start' in patch) { r.end = before.end; r.allDay = before.allDay; r.tz = before.tz; } upsert(r); render({ flip: true }); }
+      const cur = byId(id); if (cur) { const r = { ...cur }; for (const k of Object.keys(patch)) r[k] = before[k]; if ('start' in patch) { r.end = before.end; r.allDay = before.allDay; r.tz = before.tz; } upsert(r); bgRender({ flip: true }); }
       toast('没保存上，已退回：' + e.message);
     });
   writeQ = job.catch(() => {});
@@ -1527,7 +1531,7 @@ async function removeItem(id) {
       (e) => {
         pendingW.set(key, pendingW.get(key) - 1);
         if (e.unauth) return showLogin();
-        upsert(before); S.items.forEach((x) => { if (kids.includes(x.id)) x.parentId = before.id; }); render({ flip: true });
+        upsert(before); S.items.forEach((x) => { if (kids.includes(x.id)) x.parentId = before.id; }); bgRender({ flip: true });
         toast('没删掉：' + e.message);
       });
     writeQ = job.catch(() => {});
@@ -2746,7 +2750,21 @@ function cleanupDrag(d) {
   $$('.lifted, .dragging, .resizing, .pressing').forEach((e) => e.classList.remove('lifted', 'dragging', 'resizing', 'pressing'));
 }
 function lockedX(x) { const col = $('#main > .cal:not(.vt-ghost) .col[data-date="' + S.cursor + '"]'); if (!col) return x; const r = col.getBoundingClientRect(); return Math.max(r.left + 1, Math.min(r.right - 1, x)); }
-function toLanding(c) { c.classList.remove('floating'); c.classList.add('landing'); }
+function toLanding(c) { c.classList.remove('floating'); c.classList.add('landing'); c.dataset.landAt = Date.now(); }
+function sweepFlyers() {
+  const live = drag && drag.fl && drag.fl.el;
+  $$('.fxl > .floating, .fxl > .landing').forEach((c) => {
+    if (c === live) return;
+    const t = +c.dataset.landAt || 0;
+    if (!t || Date.now() - t > 1500) { DBG.log('sweep stray flyer'); c.remove(); }
+  });
+  if (!drag) $$('.blk.lifted').forEach((e) => { e.classList.remove('lifted'); e.style.visibility = ''; });
+}
+// 每次手指/鼠标按下前，和每隔 2 秒，都检查一次
+document.addEventListener('pointerdown', sweepFlyers, true);
+// 新的一根手指按下 = 上一根手指肯定已经抬起：如果上一次拖动还挂着（取消事件丢了），先把它收掉
+document.addEventListener('touchstart', (e) => { if (drag && drag.touch && e.touches.length === 1) { DBG.log('stale drag cleared on new touch'); cancelDrag(); } sweepFlyers(); }, { capture: true, passive: true });
+setInterval(() => { if (!drag) sweepFlyers(); }, 2000);
 /* 松手后的落位：浮着的卡片从手指离开的位置滑进新位置（位置、宽高、阴影一起变，略微缩回原大小），
  * 到位后和真块交叉淡入淡出；邻居让位交给 render 的 FLIP。动效关掉时直接到位。 */
 let pendingLand = null, selDelay = 0;
@@ -2794,6 +2812,9 @@ function fadeGhost(el) {
   M.done(M.anim(g, [{ opacity: 0.35 }, { opacity: 0 }], { duration: 220, easing: M.OUT, fill: 'forwards' })).then(() => g.remove());
 }
 async function finish() {
+  try { await finishInner(); } finally { flushBgRender(); }
+}
+async function finishInner() {
   if (drag) DBG.log('finish ' + drag.kind + ' drop=' + (drag.drop ? (drag.drop.s != null ? drag.drop.s + '-' + drag.drop.e : 'y') : 'none'));
   if (drag && drag.dirty) { drag.dirty = false; update(); }
   const d = drag; drag = null; cancelAnimationFrame(rafId);
@@ -2880,6 +2901,9 @@ function cancelDrag() {
   clearTimeout(d.timer); clearPress(d); cancelAnimationFrame(rafId);
   if (d.kind === 'resize' && d.active) render();
   cleanupDrag(d);
+  if (d.el) { d.el.classList.remove('lifted'); d.el.style.visibility = ''; }
+  $$('.selui').forEach((u) => (u.style.visibility = ''));
+  flushBgRender();
 }
 
 // 鼠标：按下即可拖，移动超过 4 像素算拖动，否则算点击
@@ -3301,6 +3325,7 @@ function wireSelBlock(b) {
   }, { passive: false });
   b.addEventListener('touchmove', (e) => { if (drag && (drag.zone || drag.kind === 'resize') && e.cancelable) e.preventDefault(); if (!b.isConnected) onTouchMove(e); }, { passive: false });
   b.addEventListener('touchend', (e) => { if (!b.isConnected) onTouchEnd(e); }, { passive: false });
+  b.addEventListener('touchcancel', () => { if (!b.isConnected) { DBG.log('block touchcancel (detached)'); cancelDrag(); } });
 }
 function wireHandle(hd) {
   const own = (fn) => (e) => { if (e.cancelable) e.preventDefault(); if (!hd.isConnected) { DBG.log('handle ' + e.type + ' (detached, forwarded)'); fn(e); } };
@@ -3515,7 +3540,7 @@ function menuGoalsHTML() {
   }).join('');
 }
 function menuWeekHead() { const t = C.weekStart(today()); return (menuWeek === t ? '本周' : menuWeek === C.addDays(t, 7) ? '下周' : menuWeek === C.addDays(t, -7) ? '上周' : (+menuWeek.slice(5, 7)) + '月' + (+menuWeek.slice(8)) + '日那周') + ' · 第' + C.isoWeek(menuWeek) + '周'; }
-const BUILD = 'v1211-43';
+const BUILD = 'v1211-44';
 // iOS 有时不理 CSS，长按还是会开始选字：输入框以外一律拦掉
 document.addEventListener('selectstart', (e) => { const t = e.target.nodeType === 1 ? e.target : e.target.parentElement; if (!t || !t.closest('input,textarea,[contenteditable],.st-code code,.selectable')) e.preventDefault(); });
 const motionTag = () => (M.on() ? '动效开' : M.reduced() ? '动效关（系统减弱或设置）' : '动效关');
