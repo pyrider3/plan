@@ -19,6 +19,7 @@
 - **登录**：一个密码，每台浏览器登录一次就永久记住
 - **给 agent 用**：
   - **MCP**（Streamable HTTP，无状态）：`get_agenda`、`list_items`、`create_item`、`quick_add`、`update_item`、`complete_item`、`delete_item`、`carry_over`、`send_notification`
+  - 可选：设了 `PLAN_LEDGER_URL` / `PLAN_LEDGER_TOKEN` 后，同一台机器上另一个服务（比如记账）的 MCP 工具会加上 `ledger_` 前缀并进同一个连接器，agent 只接一个地址
   - **REST**：部署后打开 `/api/docs` 看完整说明
   - 令牌在网页的「设置 → Agent」里生成和撤销，服务器只存哈希
 

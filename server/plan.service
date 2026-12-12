@@ -10,6 +10,8 @@ Environment=PLAN_DATA=/var/lib/plan
 Environment=PLAN_INDEX=/var/www/plan/index.html
 Environment=PLAN_ORIGIN=https://plan.example.com
 Environment=PLAN_PORT=8787
+# 可选：把同一台机器上「记账」的 MCP 工具并进来（文件里写 PLAN_LEDGER_URL 和 PLAN_LEDGER_TOKEN，权限 600）
+# EnvironmentFile=/etc/plan-ledger.env
 ExecStart=/usr/bin/node /opt/plan/server.js
 Restart=always
 RestartSec=2

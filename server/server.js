@@ -7,6 +7,8 @@
  *   PLAN_DATA   数据目录（默认 /var/lib/plan）
  *   PLAN_INDEX  前端 index.html 的路径，用来读出共享核心逻辑（默认 /var/www/plan/index.html）
  *   PLAN_PORT   监听端口（默认 8787，只听 127.0.0.1，由 nginx 反代）
+ *   PLAN_LEDGER_URL / PLAN_LEDGER_TOKEN  可选：同一台机器上「记账」服务的 MCP 地址（比如 http://127.0.0.1:3100/mcp）
+ *               和它的内部令牌。设了以后，规划的 MCP 会把记账的工具一起列出来（名字前加 ledger_），agent 只要接规划一个连接器
  *   PLAN_ORIGIN 站点地址（默认 https://plan.example.com）
  *
  * 设密码：node server.js passwd   （交互输入，不会回显）
@@ -21,7 +23,7 @@ const DATA = process.env.PLAN_DATA || '/var/lib/plan';
 const INDEX = process.env.PLAN_INDEX || '/var/www/plan/index.html';
 const PORT = +process.env.PLAN_PORT || 8787;
 const ORIGIN = process.env.PLAN_ORIGIN || 'https://plan.example.com';
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 
 /* ---------- 共享核心逻辑：直接从前端 index.html 里取，保证两边算法一致 ---------- */
 function loadCore() {
@@ -331,16 +333,45 @@ function carry(upTo, target) {
   if (moved.length) saveDb();
   return { moved: moved.length, items: moved };
 }
+/* ---------- 合并「记账」的 MCP 工具（可选） ----------
+ * 记账是独立的服务和数据库。这里只做转发：tools/list 时把它的工具加上 ledger_ 前缀并进来，
+ * tools/call 遇到 ledger_ 开头的就转给它。记账连不上时，规划自己的工具照常能用。 */
+const LEDGER_URL = process.env.PLAN_LEDGER_URL || '', LEDGER_TOKEN = process.env.PLAN_LEDGER_TOKEN || '';
+const LP = 'ledger_';
+let ledgerTools = null, ledgerAt = 0;
+async function ledgerRpc(method, params) {
+  const r = await fetch(LEDGER_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + LEDGER_TOKEN }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: params || {} }), signal: AbortSignal.timeout(8000) });
+  if (!r.ok) throw new Error('记账服务返回 ' + r.status);
+  const j = await r.json(); if (j.error) throw new Error(j.error.message || '记账服务出错');
+  return j.result;
+}
+async function getLedgerTools() {
+  if (!LEDGER_URL) return [];
+  if (ledgerTools && Date.now() - ledgerAt < 300e3) return ledgerTools;
+  try {
+    const r = await ledgerRpc('tools/list');
+    ledgerTools = (r.tools || []).map((t) => Object.assign({}, t, { name: LP + t.name, description: '记账：' + (t.description || '') }));
+    ledgerAt = Date.now();
+  } catch (e) { if (!ledgerTools) return []; } // 连不上就先用上次拿到的；一次都没拿到就只列规划自己的
+  return ledgerTools;
+}
+const LEDGER_HINT = '名字以 ledger_ 开头的是用户的记账工具（独立的账本）：用户随口说的花销和收入用 ledger_quick_add 直接记，记完用一句话回报；删除、新建分类、改预算前先问用户。';
+
 async function mcp(req, res, body) {
   const one = async (m) => {
     const ok = (result) => ({ jsonrpc: '2.0', id: m.id, result });
     const fail = (code, message) => ({ jsonrpc: '2.0', id: m.id, error: { code, message } });
     if (m.id === undefined) return null; // 通知不回
     switch (m.method) {
-      case 'initialize': return ok({ protocolVersion: (m.params && m.params.protocolVersion) || '2025-06-18', capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'plan', title: '规划', version: VERSION }, instructions: AGENT_HINT });
+      case 'initialize': return ok({ protocolVersion: (m.params && m.params.protocolVersion) || '2025-06-18', capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'plan', title: '规划', version: VERSION }, instructions: AGENT_HINT + (LEDGER_URL ? '\n' + LEDGER_HINT : '') });
       case 'ping': return ok({});
-      case 'tools/list': return ok({ tools: TOOLS });
+      case 'tools/list': return ok({ tools: TOOLS.concat(await getLedgerTools()) });
       case 'tools/call': {
+        const nm = (m.params && m.params.name) || '';
+        if (LEDGER_URL && nm.startsWith(LP)) {
+          try { return ok(await ledgerRpc('tools/call', { name: nm.slice(LP.length), arguments: m.params.arguments || {} })); }
+          catch (e) { return ok({ content: [{ type: 'text', text: '记账服务暂时连不上：' + e.message }], isError: true }); }
+        }
         try { const r = await callTool(m.params.name, m.params.arguments); return ok({ content: [{ type: 'text', text: JSON.stringify(r, null, 1) }], structuredContent: Array.isArray(r) ? { result: r } : r }); }
         catch (e) { return ok({ content: [{ type: 'text', text: '出错：' + e.message }], isError: true }); }
       }
@@ -498,7 +529,7 @@ function DOCS() {
 ## MCP（推荐）
 - 地址：\`${ORIGIN}/mcp\`（Streamable HTTP，无状态），请求头带 \`Authorization: Bearer <令牌>\`
 - 客户端不能加请求头时，用 \`${ORIGIN}/mcp/<令牌>\`（令牌就在地址里，地址要当密码保管）
-- 工具：${TOOLS.map((t) => '`' + t.name + '`').join('、')}
+- 工具：${TOOLS.map((t) => '`' + t.name + '`').join('、')}${LEDGER_URL ? '\n- 记账工具（同一个连接器里，名字前加 `ledger_`）：' + (ledgerTools || []).map((t) => '`' + t.name + '`').join('、') : ''}
 
 ## REST
 基础地址：\`${ORIGIN}/api\`
