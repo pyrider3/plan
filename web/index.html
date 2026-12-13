@@ -1412,7 +1412,9 @@ const ApiStore = {
     try { r = await fetch(url, { method, credentials: 'same-origin', headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined }); }
     catch (e) { throw new Error('连不上服务器，检查一下网络'); }
     if (r.status === 401) { const e = new Error('unauth'); e.unauth = true; throw e; }
-    const rv = +r.headers.get('X-Rev'); if (rv) this.rev = Math.max(this.rev, rv);
+    // 只有自己的一次改动正好让版本号 +1 时才跟上，免得重复拉自己的改动；
+    // 别的时候（尤其是 GET /api/me 核对版本）绝不能顺手把版本号抬上去，否则别处（快捷指令、agent）新加的东西会被当成已经拉过、一直不显示
+    const rv = +r.headers.get('X-Rev'); if (rv && method !== 'GET' && rv === this.rev + 1) this.rev = rv;
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || '请求失败（' + r.status + '）');
     return j;
@@ -3557,7 +3559,7 @@ function menuGoalsHTML() {
   }).join('');
 }
 function menuWeekHead() { const t = C.weekStart(today()); return (menuWeek === t ? '本周' : menuWeek === C.addDays(t, 7) ? '下周' : menuWeek === C.addDays(t, -7) ? '上周' : (+menuWeek.slice(5, 7)) + '月' + (+menuWeek.slice(8)) + '日那周') + ' · 第' + C.isoWeek(menuWeek) + '周'; }
-const BUILD = 'v1212-1';
+const BUILD = 'v1212-2';
 // iOS 有时不理 CSS，长按还是会开始选字：输入框以外一律拦掉
 document.addEventListener('selectstart', (e) => { const t = e.target.nodeType === 1 ? e.target : e.target.parentElement; if (!t || !t.closest('input,textarea,[contenteditable],.st-code code,.selectable')) e.preventDefault(); });
 const motionTag = () => (M.on() ? '动效开' : M.reduced() ? '动效关（系统减弱或设置）' : '动效关');
