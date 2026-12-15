@@ -2080,7 +2080,8 @@ function showEl(el, show, animate, axis) {
 function weekGoalOptions(ymd, curId) {
   const L = live(); const opts = [];
   const base = ymd || S.cursor;
-  for (const off of [0, -7, 7]) for (const g of C.goalsOfWeek(L, C.addDays(base, off), tz())) if (!opts.find((o) => o.id === g.id)) opts.push({ id: g.id, label: (off === 0 ? '本周目标' : off < 0 ? '上周目标' : '下周目标') + '：' + g.title });
+  // 只列本周和下周的目标（上周的不再列出来；这条原本就挂在上周目标下的，下面会单独补上）
+  for (const off of [0, 7]) for (const g of C.goalsOfWeek(L, C.addDays(base, off), tz())) if (!opts.find((o) => o.id === g.id)) opts.push({ id: g.id, label: (off === 0 ? '本周目标' : off < 0 ? '上周目标' : '下周目标') + '：' + g.title });
   for (const l of L.filter((i) => i.level === 'long')) opts.push({ id: l.id, label: '长期：' + l.title });
   if (curId && !opts.find((o) => o.id === curId) && byId(curId)) opts.push({ id: curId, label: byId(curId).title });
   return opts;
@@ -3694,7 +3695,7 @@ function menuGoalsHTML() {
   }).join('');
 }
 function menuWeekHead() { const t = C.weekStart(today()); return (menuWeek === t ? '本周' : menuWeek === C.addDays(t, 7) ? '下周' : menuWeek === C.addDays(t, -7) ? '上周' : (+menuWeek.slice(5, 7)) + '月' + (+menuWeek.slice(8)) + '日那周') + ' · 第' + C.isoWeek(menuWeek) + '周'; }
-const BUILD = 'v1214-2';
+const BUILD = 'v1214-3';
 // iOS 有时不理 CSS，长按还是会开始选字：输入框以外一律拦掉
 document.addEventListener('selectstart', (e) => { const t = e.target.nodeType === 1 ? e.target : e.target.parentElement; if (!t || !t.closest('input,textarea,[contenteditable],.st-code code,.selectable')) e.preventDefault(); });
 const motionTag = () => (M.on() ? '动效开' : M.reduced() ? '动效关（系统减弱或设置）' : '动效关');
