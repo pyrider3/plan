@@ -140,6 +140,24 @@ main{flex:1;display:flex;flex-direction:column;min-height:0;overflow:hidden;back
 .dp-item.done{background:var(--bg2);color:var(--mute);box-shadow:inset 0 0 0 1.5px var(--line)}.dp-item.done .lt b{text-decoration:line-through}.dp-item.done .chk{color:var(--mute)}
 .dp-bar{display:block;height:4px;margin-top:6px;border-radius:2px;background:rgba(0,0,0,.1);overflow:hidden}
 .dp-bar i{display:block;height:100%;background:currentColor;border-radius:2px;transform-origin:left;transition:transform .5s cubic-bezier(.3,1.2,.5,1)}
+.ibx-folds{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+.ibx-fold{display:flex;align-items:center;gap:10px;min-height:44px;padding:8px 12px;border-radius:14px;background:light-dark(rgba(0,0,0,.045),rgba(255,255,255,.06));color:var(--ink);font-weight:700;text-align:left;transition:box-shadow .2s,background-color .2s,scale .25s cubic-bezier(.3,1.4,.5,1)}
+.ibx-fold:hover{box-shadow:inset 0 0 0 2px var(--ink)}.ibx-fold:active{scale:.97}
+.ibx-fold svg{width:18px;height:18px;flex:none;color:var(--mute)}
+.ibx-fold .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ibx-fold .n{font-size:12px;font-weight:700;color:var(--mute)}.ibx-fold i{font-style:normal;font-size:16px;color:var(--mute)}
+.ibx-fnew{align-self:flex-start;height:30px;padding:0 10px;border-radius:10px;font-size:12px;font-weight:700;color:var(--mute)}
+.ibx-fnew:hover{background:var(--hover);color:var(--ink)}
+.fnav .lab{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0}.fnav .lab span{color:inherit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fnav .lab svg{width:16px;height:16px;flex:none;color:var(--mute)}
+#inbox [data-fd].drop{background:color-mix(in srgb,var(--acc) 45%,var(--card));box-shadow:inset 0 0 0 2px var(--ink)}
+.fd-in{display:block;width:100%;height:48px;margin:0 0 14px;border:2px solid var(--line);border-radius:16px;padding:0 14px;background:var(--card);color:var(--ink);font-size:16px}
+.fd-in:focus{border-color:var(--ink);outline:0}
+.fpick{display:flex;flex-direction:column;gap:6px}
+.fpick button{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 14px;border-radius:14px;background:var(--bg2);color:var(--ink);font-weight:700;text-align:left}
+.fpick button.on{box-shadow:inset 0 0 0 2px var(--ink)}.fpick button svg{width:18px;height:18px;flex:none;color:var(--mute)}
+.fpick button span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fpick .new{background:none;color:var(--mute)}
 .ibx-hint{font-size:12px;color:var(--mute);padding:6px 16px 14px;line-height:1.5}
 .inbox{transition:background-color .2s}
 .inbox.drop{background:color-mix(in srgb,var(--acc) 45%,var(--bg2))}
@@ -912,6 +930,8 @@ body:not(.zoomable) .zoomc{visibility:hidden}
     } else throw new Error('日期格式不对：' + it.start);
     // 日规划：只属于左边某一天的清单条目，不进日历、不进列表；排进日历（有了 start）就不再是日规划
     it.planDate = !it.start && isYmd(it.planDate) ? it.planDate : null;
+    // 文件夹：「即时」里的分组名；排进日历后也留着，移回来还在原来的文件夹
+    it.folder = it.folder == null ? null : String(it.folder).trim().slice(0, 24) || null;
     return it;
   }
   // 条目在显示时区下的样子
@@ -1437,7 +1457,7 @@ const store = ApiStore;
 const S = {
   items: [], settings: { displayTz: C.DEFAULT_TZ },
   view: ls.get('plan_view', window.innerWidth < 700 ? 'day' : 'week'),
-  cursor: null, scrollTop: null, list: ls.get('plan_list', { level: 'all', status: 'open', tag: '', q: '', arch: false }), dismissed: new Set(), goalBar: ls.get('plan_goalbar', true), ibxTab: ls.get('plan_ibx_tab', 'now'), ibxDay: null, ibxWeek: null, goalP: {},
+  cursor: null, scrollTop: null, list: ls.get('plan_list', { level: 'all', status: 'open', tag: '', q: '', arch: false }), dismissed: new Set(), goalBar: ls.get('plan_goalbar', true), ibxTab: ls.get('plan_ibx_tab', 'now'), ibxFolder: ls.get('plan_ibx_folder', ''), ibxDay: null, ibxWeek: null, goalP: {},
 };
 const tz = () => S.settings.displayTz || C.DEFAULT_TZ;
 // 新建条目的默认时长（分钟），设置里可改
@@ -1664,8 +1684,19 @@ function renderInbox() {
   const tab = S.ibxTab, tabs = [['now', '即时'], ['day', '日规划'], ['week', '周规划']], ti = tabs.findIndex((x) => x[0] === tab);
   let sub = '', ph = '', body = '';
   if (tab === 'now') {
-    sub = items.length + ' 条未排期'; ph = '想到什么先扔进来';
-    body = items.map(row).join('') + doneToday.map(row).join('') || '<div class="empty">空的。用上面的框，或者一句话录入里不带时间的内容，都会放进这里。</div>';
+    const fs = folders(), cur = S.ibxFolder && fs.includes(S.ibxFolder) ? S.ibxFolder : '';
+    if (cur !== S.ibxFolder) { S.ibxFolder = cur; ls.set('plan_ibx_folder', cur); }
+    const inF = (it) => (it.folder || '') === cur, mine = items.filter(inF).map(row).join('') + doneToday.filter(inF).map(row).join('');
+    if (cur) {
+      sub = items.filter(inF).length + ' 条'; ph = '加到「' + cur + '」';
+      body = `<div class="dp-nav fnav"><button type="button" data-fgo="" data-fd="" aria-label="回到外面（把卡片拖到这里就移出文件夹）" title="回到外面（把卡片拖到这里就移出文件夹）">‹</button><button type="button" class="lab" data-fedit="${esc(cur)}">${FICO}<span>${esc(cur)}</span></button><button type="button" data-fedit="${esc(cur)}" aria-label="改名或删除文件夹">⋯</button></div>`
+        + (mine || '<div class="empty">文件夹是空的。在上面的框里写，或者把外面的卡片拖到文件夹上（手机上长按卡片选「文件夹」）。</div>');
+    } else {
+      sub = items.length + ' 条未排期'; ph = '想到什么先扔进来';
+      const n = (f) => items.filter((x) => x.folder === f).length;
+      body = `<div class="ibx-folds">${fs.map((f) => `<button type="button" class="ibx-fold" data-fgo="${esc(f)}" data-fd="${esc(f)}">${FICO}<span class="t">${esc(f)}</span><span class="n">${n(f) || ''}</span><i>›</i></button>`).join('')}<button type="button" class="ibx-fnew" data-fnew>＋ 新建文件夹</button></div>`
+        + (mine || (fs.length ? '<div class="empty">文件夹外面没有了。</div>' : '<div class="empty">空的。用上面的框，或者一句话录入里不带时间的内容，都会放进这里。</div>'));
+    }
   } else if (tab === 'day') {
     const d = S.ibxDay || t0;
     const its = S.items.filter((it) => it.level === 'daily' && !it.start && it.planDate === d && !it.archived).sort((a, b) => a.done - b.done || a.id - b.id);
@@ -1701,6 +1732,79 @@ document.addEventListener('click', (e) => {
   const inp = $('#ibxInput'); if (inp && keep && b.dataset.ibnav) inp.value = keep;
   const list = $('#inbox .ibx-list'); if (list) M.anim(list, [{ opacity: 0, transform: `translateX(${dir * 28}px)` }, { opacity: 1, transform: 'none' }], M.SPR.snappy);
 });
+
+/* ---------- 即时里的文件夹 ---------- */
+// 设置里存文件夹顺序（空文件夹也留着），条目上写文件夹名；两边合起来就是全部文件夹
+const FICO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>';
+function folders() { const L = Array.isArray(S.settings.folders) ? S.settings.folders.slice() : []; for (const it of S.items) if (it.folder && !L.includes(it.folder)) L.push(it.folder); return L; }
+function goFolder(f) {
+  if (f === S.ibxFolder) return;
+  const keep = $('#ibxInput') ? $('#ibxInput').value : '', dir = f ? 1 : -1;
+  S.ibxFolder = f; ls.set('plan_ibx_folder', f); M.haptic(5); renderInbox();
+  const inp = $('#ibxInput'); if (inp && keep) inp.value = keep;
+  const list = $('#inbox .ibx-list'); if (list) M.anim(list, [{ opacity: 0, transform: `translateX(${dir * 28}px)` }, { opacity: 1, transform: 'none' }], M.SPR.snappy);
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('#inbox [data-fgo], #inbox [data-fnew], #inbox [data-fedit]'); if (!b) return;
+  if (b.dataset.fnew != null) return folderDlg(null);
+  if (b.dataset.fedit != null) return folderDlg(b.dataset.fedit);
+  goFolder(b.dataset.fgo);
+});
+async function saveFolders(L) {
+  const prev = S.settings.folders; S.settings.folders = L;
+  try { Object.assign(S.settings, await store.saveSettings({ folders: L })); }
+  catch (e) { S.settings.folders = prev; throw e; }
+}
+function moveToFolder(id, f) { return updateItem(id, { folder: f || null }, f ? '已移到「' + f + '」' : '已移出文件夹'); }
+// 新建（name 为 null）或改名、删除一个文件夹；moveId：建好后把这一条放进去
+function folderDlg(name, moveId) {
+  const isNew = name == null;
+  modal(`<form id="fdlg" autocomplete="off"><h3>${isNew ? '新建文件夹' : '文件夹'}</h3>
+    <input class="fd-in" name="n" maxlength="24" placeholder="文件夹名字" value="${esc(name || '')}" enterkeyhint="done">
+    <div class="btns">${isNew ? '' : '<button type="button" class="btn red" data-fx="del">删除文件夹</button>'}<span class="sp"></span><button type="button" class="btn" data-fx="cancel">取消</button><button class="btn pri">${isNew ? '建立' : '保存'}</button></div>
+    ${isNew ? '' : '<p class="note">删除文件夹不会删里面的条目，它们会回到外面。</p>'}</form>`, (sh) => {
+    const fm = $('#fdlg', sh); setTimeout(() => { fm.n.focus(); fm.n.select(); }, 60);
+    fm.addEventListener('click', (e) => { const x = e.target.closest('[data-fx]'); if (!x) return; closeModal(); if (x.dataset.fx === 'del') deleteFolder(name); });
+    fm.addEventListener('submit', (e) => {
+      e.preventDefault(); const v = fm.n.value.trim().slice(0, 24); if (!v) return fm.n.focus();
+      if (v !== name && folders().includes(v)) { toast('已经有叫「' + v + '」的文件夹了'); return fm.n.focus(); }
+      closeModal(); if (isNew) addFolder(v, moveId); else if (v !== name) renameFolder(name, v);
+    });
+  });
+}
+async function addFolder(n, moveId) {
+  try { await saveFolders([...folders(), n]); } catch (e) { if (e.unauth) return showLogin(); return toast('没建上：' + e.message); }
+  if (moveId != null) return moveToFolder(moveId, n);
+  S.ibxFolder = n; ls.set('plan_ibx_folder', n); render(); toast('已建文件夹「' + n + '」');
+}
+// 改名、删除：先改本地马上显示，再等前面没发完的改动发完，一次批量改掉里面的条目
+async function folderBulk(from, to, msg) {
+  const fs = folders(), ids = S.items.filter((x) => x.folder === from).map((x) => x.id);
+  await act(async () => {
+    S.items.forEach((x) => { if (x.folder === from) x.folder = to; });
+    if (S.ibxFolder === from) { S.ibxFolder = to || ''; ls.set('plan_ibx_folder', S.ibxFolder); }
+    await writeQ;
+    if (ids.length) await store.bulk({ update: ids.map((id) => ({ id: realId(id), folder: to })) });
+    await saveFolders(to ? fs.map((f) => (f === from ? to : f)) : fs.filter((f) => f !== from));
+  }, msg(ids.length));
+}
+function renameFolder(a, b) { return folderBulk(a, b, () => '已改名为「' + b + '」'); }
+function deleteFolder(n) { return folderBulk(n, null, (k) => '已删除文件夹「' + n + '」' + (k ? '，里面 ' + k + ' 条回到了外面' : '')); }
+function pickFolder(id) {
+  const it = byId(id); if (!it) return; const cur = it.folder || '';
+  modal(`<h3>移到文件夹</h3><div class="fpick">${[['', '不放文件夹（外面）'], ...folders().map((f) => [f, f])].map(([v, l]) => `<button type="button" class="${cur === v ? 'on' : ''}" data-pf="${esc(v)}">${v ? FICO : ''}<span>${esc(l)}</span></button>`).join('')}<button type="button" class="new" data-pnew>＋ 新建文件夹…</button></div>`, (sh) => {
+    sh.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-pf], [data-pnew]'); if (!b) return;
+      if (b.dataset.pnew != null) return folderDlg(null, id);
+      closeModal(); if (b.dataset.pf !== cur) moveToFolder(id, b.dataset.pf);
+    });
+  });
+}
+// 拖动时指着哪个文件夹（或文件夹里的「‹」= 移出去）
+function foldAt(x, y, it) {
+  if (isMobile() && !$('#inbox').classList.contains('open')) return null;
+  return $$('#inbox [data-fd]').find((e) => { const r = e.getBoundingClientRect(); return r.width && x >= r.left && x < r.right && y >= r.top && y < r.bottom && e.dataset.fd !== ((it && it.folder) || ''); }) || null;
+}
 
 /* ---------- 日 / 周 时间轴 ---------- */
 // 时间轴上一块是否已经过了结束时间（只给没打勾的标小红点）
@@ -2016,6 +2120,7 @@ function openEditor(item, defaults) {
     </div>
     <div class="ed-sec ed-more">
       <div class="ed-row"><span>类型</span><div class="seg sm" id="edLvl">${Object.entries(C.LEVELS).map(([k, l]) => `<button type="button" data-l="${k}">${l}</button>`).join('')}</div><input type="hidden" name="level" value="${it.level}"></div>
+      ${it.level === 'daily' && (it.folder || folders().length) ? `<div class="ed-row"><span>文件夹</span><select name="folder" class="ed-sel"><option value="">不放</option>${[...new Set([...folders(), ...(it.folder ? [it.folder] : [])])].map((x) => `<option value="${esc(x)}" ${it.folder === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>` : ''}
       <div class="ed-row" id="edRem"><span>提醒</span><select name="remind" class="ed-sel">${remindOptions(it.remind)}</select></div>
       <label class="ed-row"><span>标签</span><input name="tags" list="dlTags" placeholder="用逗号隔开" value="${esc(it.tags.join('，'))}"></label>
       <label class="ed-row"><span>人物</span><input name="people" list="dlPeople" placeholder="用逗号隔开" value="${esc(it.people.join('，'))}"></label>
@@ -2176,7 +2281,7 @@ function openEditor(item, defaults) {
         else { start = d + 'T' + (f.t1.value || '09:00'); end = d + 'T' + (f.t2.value || C.minToHM(540 + ND())); if (end < start) end = C.wallAddMin(end, 1440); }
       }
       const split = (s) => s.split(/[,，、]+/).map((x) => x.trim()).filter(Boolean);
-      return { title: f.title.value.trim() || '新条目', level: lvl, start, end, allDay: ad, tz: tz(), done: f.done.checked, tags: split(f.tags.value), people: split(f.people.value), note: f.note.value, parentId: f.parentId.value ? +f.parentId.value : null, remind: f.remind.value === '' ? null : +f.remind.value };
+      return { title: f.title.value.trim() || '新条目', level: lvl, start, end, allDay: ad, tz: tz(), done: f.done.checked, tags: split(f.tags.value), people: split(f.people.value), note: f.note.value, parentId: f.parentId.value ? +f.parentId.value : null, remind: f.remind.value === '' ? null : +f.remind.value, ...(f.folder ? { folder: f.folder.value || null } : {}) };
     };
     // 提醒：没排时间、周目标不显示；全天的只有「默认 / 不提醒」
     const syncRem = () => {
@@ -2599,6 +2704,7 @@ function showCtx(id, el, kind) {
   const acts = [['done', it.done ? '取消完成' : '完成']];
   if (kind === 'blk') acts.push(['dup', '复制']);
   if (kind !== 'inbox' && it.level === 'daily') acts.push(['unsched', '移回规划']);
+  if (kind === 'inbox' && !it.planDate && it.level === 'daily') acts.push(['fold', '文件夹']);
   acts.push(['del', '删除', 'red'], ['edit', '编辑 ›']);
   const veil = document.createElement('div'); veil.className = 'ctxveil';
   const bar = document.createElement('div'); bar.className = 'ctxbar'; bar.setAttribute('role', 'menu');
@@ -2614,6 +2720,7 @@ function showCtx(id, el, kind) {
     if (a === 'done') return toggleDone(id);
     if (a === 'edit') { if (kind === 'inbox' && isMobile()) closeDrawer(); return openEditor(cur); }
     if (a === 'del') return removeItem(id);
+    if (a === 'fold') return pickFolder(id);
     if (a === 'unsched') return updateItem(id, { start: null, end: null, allDay: false }, '已移回规划');
     if (a === 'dup') { const { id: _, createdAt, updatedAt, done, ...rest } = cur; return createItem(rest, '已复制「' + cur.title + '」'); }
   });
@@ -2695,7 +2802,7 @@ function slotStep(now) {
 function update() {
   if (!drag || !drag.active) return;
   const { x, y } = drag; const xc = drag.fl && drag.fl.lockX ? lockedX(x) : x; const c = colAt(xc, y);
-  $('#inbox').classList.remove('drop'); $$('.adc.drop').forEach((e) => e.classList.remove('drop'));
+  $('#inbox').classList.remove('drop'); $$('.adc.drop, #inbox [data-fd].drop').forEach((e) => e.classList.remove('drop'));
   let p = null;
   if (drag.kind === 'create') {
     const col = $('.col[data-date="' + drag.date + '"]'); if (!col) return;
@@ -2723,7 +2830,9 @@ function update() {
     hideSlot();
   } else {
     const it = byId(drag.id);
-    if (drag.kind === 'move' && overInbox(x, y)) { $('#inbox').classList.add('drop'); p = { inbox: true }; }
+    const fd = drag.kind === 'inbox' && !drag.dp ? foldAt(x, y, it) : null;
+    if (fd) { fd.classList.add('drop'); p = { folder: fd.dataset.fd }; }
+    else if (drag.kind === 'move' && overInbox(x, y)) { $('#inbox').classList.add('drop'); p = { inbox: true }; }
     else {
       const ad = adcAt(xc, y);
       if (ad) { ad.classList.add('drop'); p = { allDay: ad.dataset.date }; }
@@ -2762,7 +2871,7 @@ function settle(fl, t, vanish) {
 }
 function cleanupDrag(d) {
   if (d && d.fl) d.fl.el.remove();
-  hideSlot(); $('#inbox').classList.remove('drop'); $$('.adc.drop').forEach((e) => e.classList.remove('drop'));
+  hideSlot(); $('#inbox').classList.remove('drop'); $$('.adc.drop, #inbox [data-fd].drop').forEach((e) => e.classList.remove('drop'));
   $$('.lifted, .dragging, .resizing, .pressing').forEach((e) => e.classList.remove('lifted', 'dragging', 'resizing', 'pressing'));
 }
 function lockedX(x) { const col = $('#main > .cal:not(.vt-ghost) .col[data-date="' + S.cursor + '"]'); if (!col) return x; const r = col.getBoundingClientRect(); return Math.max(r.left + 1, Math.min(r.right - 1, x)); }
@@ -2848,7 +2957,7 @@ async function finishInner() {
     try { await updateItem(d.id, { start: st, end: en, tz: tz() }, (p.edge === 'start' ? '开始改到 ' + C.minToHM(p.s) : '结束改到 ' + C.minToHM(p.e)) + ' · ' + hrs(p.e - p.s) + 'h'); } finally { pendingLand = null; selDelay = 0; cleanupDrag(d); }
     return;
   }
-  $('#inbox').classList.remove('drop'); $$('.adc.drop').forEach((e) => e.classList.remove('drop'));
+  $('#inbox').classList.remove('drop'); $$('.adc.drop, #inbox [data-fd].drop').forEach((e) => e.classList.remove('drop'));
   if (d.touch && d.ax != null && !d.moved) {
     const kind = d.kind === 'inbox' ? 'inbox' : d.ad ? 'ad' : 'blk';
     if (d.kind === 'move') { const fl = d.fl; d.fl = null; hideSlot(); await glide(fl, d.el); cleanupDrag(d); $$('.selui').forEach((u) => (u.style.visibility = '')); render(); }
@@ -2862,6 +2971,12 @@ async function finishInner() {
   }
   M.haptic(10);
   const oldKey = d.kind === 'inbox' ? (d.dp ? 'd' : 'i') + d.id : (d.ad ? 'a' : 'b') + d.id + '@' + d.date;
+  if (p.folder != null) {
+    // 拖到文件夹上：卡片缩小消失，进到那个文件夹
+    const fl = d.fl; d.fl = null; hideSlot();
+    try { await moveToFolder(d.id, p.folder); } finally { await settle(fl, null, true); if (fl) fl.el.remove(); cleanupDrag(d); }
+    return;
+  }
   if (p.inbox) {
     // 左边停在「日规划」：放进显示的那天；否则放进「即时」（周规划那栏也切回即时）。浮卡滑进列表里它的新位置
     const toDay = S.ibxTab === 'day', pd = toDay ? S.ibxDay || today() : null;
@@ -3534,7 +3649,7 @@ document.addEventListener('submit', async (e) => {
   const tab = S.ibxTab;
   if (tab === 'day') { const d = S.ibxDay || today(); await createItem({ title, tags, level: 'daily', planDate: d, tz: tz() }, '已加到 ' + viewLabel(d) + ' 的日规划'); }
   else if (tab === 'week') { const ws = S.ibxWeek || C.weekStart(today()); await createItem({ title, tags, level: 'weekly', start: ws, end: null, allDay: true, tz: tz() }, '已加到第 ' + C.isoWeek(ws) + ' 周'); }
-  else await createItem({ title, tags, level: 'daily', tz: tz() }, '已放进规划');
+  else { const fo = S.ibxFolder || null; await createItem({ title, tags, level: 'daily', tz: tz(), folder: fo }, fo ? '已放进「' + fo + '」' : '已放进规划'); }
   setTimeout(() => { const i = $('#ibxInput'); if (i && isMobile()) i.focus(); }, 0);
 });
 
@@ -3559,7 +3674,7 @@ function menuGoalsHTML() {
   }).join('');
 }
 function menuWeekHead() { const t = C.weekStart(today()); return (menuWeek === t ? '本周' : menuWeek === C.addDays(t, 7) ? '下周' : menuWeek === C.addDays(t, -7) ? '上周' : (+menuWeek.slice(5, 7)) + '月' + (+menuWeek.slice(8)) + '日那周') + ' · 第' + C.isoWeek(menuWeek) + '周'; }
-const BUILD = 'v1212-2';
+const BUILD = 'v1214-1';
 // iOS 有时不理 CSS，长按还是会开始选字：输入框以外一律拦掉
 document.addEventListener('selectstart', (e) => { const t = e.target.nodeType === 1 ? e.target : e.target.parentElement; if (!t || !t.closest('input,textarea,[contenteditable],.st-code code,.selectable')) e.preventDefault(); });
 const motionTag = () => (M.on() ? '动效开' : M.reduced() ? '动效关（系统减弱或设置）' : '动效关');

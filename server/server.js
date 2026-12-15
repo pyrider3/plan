@@ -23,7 +23,7 @@ const DATA = process.env.PLAN_DATA || '/var/lib/plan';
 const INDEX = process.env.PLAN_INDEX || '/var/www/plan/index.html';
 const PORT = +process.env.PLAN_PORT || 8787;
 const ORIGIN = process.env.PLAN_ORIGIN || 'https://plan.example.com';
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 
 /* ---------- 共享核心逻辑：直接从前端 index.html 里取，保证两边算法一致 ---------- */
 function loadCore() {
@@ -101,7 +101,7 @@ if (process.argv[2] === 'passwd') {
 }
 
 /* ---------- 条目 ---------- */
-const FIELDS = ['title', 'start', 'end', 'allDay', 'tz', 'done', 'archived', 'level', 'tags', 'people', 'note', 'parentId', 'planDate', 'remind'];
+const FIELDS = ['title', 'start', 'end', 'allDay', 'tz', 'done', 'archived', 'level', 'tags', 'people', 'note', 'parentId', 'planDate', 'remind', 'folder'];
 const pick = (o) => { const r = {}; for (const k of FIELDS) if (o && k in o) r[k] = o[k]; return r; };
 const tzSet = () => db.settings.displayTz || C.DEFAULT_TZ;
 function norm(f) {
@@ -109,8 +109,11 @@ function norm(f) {
   it.remind = it.remind == null || it.remind === '' ? null : Math.max(-1, Math.min(10080, Math.round(+it.remind) || 0));
   if (!it.start) it.remind = null;
   if (it.parentId != null && !db.items.some((x) => x.id === it.parentId)) it.parentId = null;
+  addFolder(it.folder);
   return it;
 }
+// 条目用到的文件夹没在列表里就补上（快捷指令、agent 直接写文件夹名时）
+function addFolder(f) { if (!f) return; const L = Array.isArray(db.settings.folders) ? db.settings.folders : []; if (!L.includes(f)) db.settings.folders = [...L, f].slice(0, 100); }
 function createItem(f) {
   const it = norm(pick(f)); it.id = ++db.seq; if (it.parentId === it.id) it.parentId = null;
   it.createdAt = it.updatedAt = new Date().toISOString();
@@ -143,6 +146,7 @@ function filterItems(q) {
   if (q.q) { const s = String(q.q).toLowerCase(); L = L.filter((x) => (x.title + ' ' + x.note + ' ' + x.tags.join(' ')).toLowerCase().includes(s)); }
   if (q.planDate) L = L.filter((x) => x.planDate === q.planDate);
   if (q.inbox === 'true') L = L.filter(C.isInbox);
+  if (q.folder != null) L = L.filter((x) => (x.folder || '') === String(q.folder));
   if (q.from || q.to) {
     const from = q.from || '0000-01-01', to = q.to || '9999-12-31', z = tzSet();
     L = L.filter((x) => { const v = C.view(x, z); return v && v.endDate >= from && v.date <= to; });
@@ -160,25 +164,30 @@ function agenda(date) {
     allDay: L.filter((x) => x.level !== 'weekly' && C.onDayAllDay(x, d, z)).map(brief),
     dayPlan: L.filter((x) => x.planDate === d).map(brief),
     inbox: L.filter(C.isInbox).map(brief),
+    folders: settingsOut().folders,
     weekGoals: C.goalsOfWeek(L, ws, z).map((g) => Object.assign(brief(g), { progress: C.goalProgress(g, L) })),
     plannedHours: Math.round(C.plannedMinutes(L, d, z) / 6) / 10,
   };
 }
-const brief = (x) => ({ id: x.id, title: x.title, done: x.done, start: x.start, end: x.end, allDay: x.allDay, level: x.level, tags: x.tags, planDate: x.planDate, parentId: x.parentId, note: x.note || undefined });
+const brief = (x) => ({ id: x.id, title: x.title, done: x.done, start: x.start, end: x.end, allDay: x.allDay, level: x.level, tags: x.tags, planDate: x.planDate, parentId: x.parentId, folder: x.folder || undefined, note: x.note || undefined });
 
-const SETTINGS = { displayTz: 'tz', newDurMin: 'num', remindOn: 'bool', remindBefore: 'num', remindAllDay: 'hm', remindDigest: 'hm', remindWebhook: 'url' };
+const SETTINGS = { displayTz: 'tz', newDurMin: 'num', remindOn: 'bool', remindBefore: 'num', remindAllDay: 'hm', remindDigest: 'hm', remindWebhook: 'url', folders: 'list' };
 function patchSettings(p) {
   for (const [k, v] of Object.entries(p || {})) {
     const t = SETTINGS[k]; if (!t) continue;
     if (t === 'tz') { if (!C.validTz(v)) throw httpErr(400, '时区不对：' + v); }
     else if (t === 'num') { if (!Number.isFinite(+v) || +v < 0 || +v > 1440) throw httpErr(400, k + ' 不对'); }
     else if (t === 'hm') { if (v !== '' && !/^\d{2}:\d{2}$/.test(v)) throw httpErr(400, k + ' 要写成 HH:mm 或留空'); }
+    else if (t === 'list') {
+      if (!Array.isArray(v) || v.length > 100) throw httpErr(400, 'folders 要是名字列表');
+      const L = [...new Set(v.map((x) => String(x).trim().slice(0, 24)).filter(Boolean))]; db.settings[k] = L; continue;
+    }
     else if (t === 'url') { if (v !== '' && !/^https?:\/\//.test(v)) throw httpErr(400, 'Webhook 地址要以 http(s):// 开头'); }
     db.settings[k] = t === 'num' ? +v : t === 'bool' ? !!v : v;
   }
   return settingsOut();
 }
-const settingsOut = () => Object.assign({ displayTz: C.DEFAULT_TZ, newDurMin: 30, remindOn: true, remindBefore: 10, remindAllDay: '09:00', remindDigest: '', remindWebhook: '' }, db.settings);
+const settingsOut = () => Object.assign({ displayTz: C.DEFAULT_TZ, newDurMin: 30, remindOn: true, remindBefore: 10, remindAllDay: '09:00', remindDigest: '', remindWebhook: '', folders: [] }, db.settings);
 
 /* ---------- 登录 ---------- */
 const COOKIE = 'plan_s';
@@ -296,12 +305,13 @@ const itemSchema = {
   parentId: { type: ['integer', 'null'], description: '挂到哪个目标下（周目标的 id）' },
   planDate: { type: ['string', 'null'], description: 'YYYY-MM-DD：放进那天的「日规划」清单（只在没有 start 时有效）' },
   remind: { type: ['integer', 'null'], description: '提前几分钟提醒；null=用默认设置；-1=不提醒' },
+  folder: { type: ['string', 'null'], description: '「即时」规划里的文件夹名（给没排时间的待办分组）；没有这个文件夹会自动建；null=移出文件夹' },
 };
 const TOOLS = [
   { name: 'get_agenda', description: '看某一天的完整安排：带时间的日程、全天事项、当天的日规划清单、收件箱（待安排）、本周目标和进度。规划前先调用它。', inputSchema: { type: 'object', properties: { date: { type: 'string', description: 'YYYY-MM-DD，默认今天' } } } },
-  { name: 'list_items', description: '按条件查条目。', inputSchema: { type: 'object', properties: { from: { type: 'string', description: '日期范围起 YYYY-MM-DD' }, to: { type: 'string', description: '日期范围止 YYYY-MM-DD' }, q: { type: 'string', description: '标题/备注/标签里的关键词' }, level: { type: 'string', enum: ['daily', 'weekly', 'long'] }, done: { type: 'boolean' }, tag: { type: 'string' }, inbox: { type: 'boolean', description: '只看没排时间的待办' }, planDate: { type: 'string' }, archived: { type: 'string', enum: ['false', 'true', 'all'] }, limit: { type: 'integer' } } } },
+  { name: 'list_items', description: '按条件查条目。', inputSchema: { type: 'object', properties: { from: { type: 'string', description: '日期范围起 YYYY-MM-DD' }, to: { type: 'string', description: '日期范围止 YYYY-MM-DD' }, q: { type: 'string', description: '标题/备注/标签里的关键词' }, level: { type: 'string', enum: ['daily', 'weekly', 'long'] }, done: { type: 'boolean' }, tag: { type: 'string' }, inbox: { type: 'boolean', description: '只看没排时间的待办' }, folder: { type: 'string', description: '只看这个文件夹里的（空字符串=不在文件夹里的）' }, planDate: { type: 'string' }, archived: { type: 'string', enum: ['false', 'true', 'all'] }, limit: { type: 'integer' } } } },
   { name: 'create_item', description: '新建条目（日程、待办、日规划、周目标）。', inputSchema: { type: 'object', properties: itemSchema, required: ['title'] } },
-  { name: 'quick_add', description: '用一句中文新建，比如「明天下午3点开会1小时 #工作」「周五 交周报」。会自动解析时间和标签。', inputSchema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] } },
+  { name: 'quick_add', description: '用一句中文新建，比如「明天下午3点开会1小时 #工作」「周五 交周报」。会自动解析时间和标签。', inputSchema: { type: 'object', properties: { text: { type: 'string' }, folder: { type: 'string', description: '没排时间时放进「即时」里的这个文件夹' } }, required: ['text'] } },
   { name: 'update_item', description: '修改条目。只传要改的字段；只改 start 时带时间的块保持原时长。', inputSchema: { type: 'object', properties: Object.assign({ id: { type: 'integer' } }, itemSchema), required: ['id'] } },
   { name: 'complete_item', description: '标记完成（done=false 取消完成）。', inputSchema: { type: 'object', properties: { id: { type: 'integer' }, done: { type: 'boolean', default: true } }, required: ['id'] } },
   { name: 'delete_item', description: '删除条目（不可恢复，优先考虑 archived=true）。', inputSchema: { type: 'object', properties: { id: { type: 'integer' } }, required: ['id'] } },
@@ -316,7 +326,7 @@ async function callTool(name, a) {
     case 'create_item': { const it = createItem(a); saveDb(); return it; }
     case 'quick_add': {
       const st = settingsOut(); const p = C.parseQuick(String(a.text || ''), now(), st.displayTz, st.newDurMin);
-      const it = createItem(Object.assign({ tz: st.displayTz }, p)); saveDb(); return it;
+      const it = createItem(Object.assign({ tz: st.displayTz }, p, a.folder ? { folder: a.folder } : {})); saveDb(); return it;
     }
     case 'update_item': { const { id, ...p } = a; const it = updateItem(+id, p); saveDb(); return it; }
     case 'complete_item': { const it = updateItem(+a.id, { done: a.done !== false }); saveDb(); return it; }
@@ -537,12 +547,12 @@ function DOCS() {
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | /agenda?date=YYYY-MM-DD | 某天完整安排（默认今天） |
-| GET | /items?from=&to=&q=&level=&done=&tag=&inbox=true&planDate=&archived=false\\|true\\|all | 查条目 |
+| GET | /items?from=&to=&q=&level=&done=&tag=&inbox=true&folder=&planDate=&archived=false\\|true\\|all | 查条目 |
 | GET | /items/:id | 单个条目 |
 | POST | /items | 新建 |
 | PATCH | /items/:id | 修改（只传要改的字段） |
 | DELETE | /items/:id | 删除 |
-| POST | /quick {"text":"明天下午3点开会"} | 一句话新建 |
+| POST | /quick {"text":"明天下午3点开会","folder":"可选"} | 一句话新建 |
 | POST | /carry {"upTo":"YYYY-MM-DD","target":"YYYY-MM-DD"} | 顺延没做完的 |
 | POST | /notify {"title":"…","body":"…"} | 给用户发推送 |
 | GET | /settings | 设置 |
@@ -553,6 +563,7 @@ function DOCS() {
 - \`level\`：daily（普通）/ weekly（周目标，start 给那周的任意一天）/ long（长期）
 - \`planDate\`：YYYY-MM-DD，放进那天的「日规划」清单（没有 start 时才有效）
 - \`parentId\`：挂到哪个周目标下
+- \`folder\`：「即时」里的文件夹名，没有就自动建；null 移出文件夹
 - \`done\` \`archived\` \`tags\` \`note\`
 - \`remind\`：提前几分钟提醒，null 用默认，-1 不提醒
 
