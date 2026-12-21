@@ -274,7 +274,9 @@ main{--calbg:var(--surf)}
 .blk.arch{opacity:.55;padding-left:8px}.blk.tiny.arch{padding-left:8px}
 .blk.arch .bt span{background-size:100% 1.5px}
 .adi.arch,.mi.arch{opacity:.55;text-decoration:line-through}
-.dp-item.arch{opacity:.55;padding-left:12px}.dp-item.arch .lt b{text-decoration:line-through}
+.dp-item.arch{opacity:.55;padding-left:12px}
+.goal.arch{opacity:.5;padding-left:12px}.goal.arch .gt{text-decoration:line-through}
+.mm-goal.arch{opacity:.5}.mm-goal.arch span{text-decoration:line-through}.dp-item.arch .lt b{text-decoration:line-through}
 /* 时间过了还没打勾：保持原色，右上角一个小红点提醒 */
 .blk.miss::before{content:"";position:absolute;top:5px;right:5px;width:7px;height:7px;border-radius:50%;background:var(--red);box-shadow:0 0 0 1.5px var(--calbg,var(--surf));pointer-events:none;z-index:1}
 .blk.tiny.miss::before{top:50%;margin-top:-3.5px}.blk.xnarrow.miss::before{top:2px;right:2px;width:5px;height:5px}
@@ -1481,6 +1483,12 @@ const tz = () => S.settings.displayTz || C.DEFAULT_TZ;
 const ND = () => +S.settings.newDurMin || 30;
 const today = () => C.todayIn(tz());
 const live = () => S.items.filter((i) => !i.archived);
+// 显示用的周目标：已归档的也留在原处（划掉），排在最后；进度、达成数照旧不算它们
+function goalsShown(anyYmd) {
+  const ws = C.weekStart(anyYmd), we = C.addDays(ws, 6);
+  return S.items.filter((it) => it.level === 'weekly' && it.start && (() => { const v = C.view(it, tz()); return v.date <= we && v.endDate >= ws; })())
+    .sort((a, b) => a.archived - b.archived || a.id - b.id);
+}
 // 新建先用负数临时 id 显示，服务器回了真 id 再换；换完以后旧 id 照样能找到它
 const idMap = new Map();
 const realId = (id) => idMap.get(id) ?? id;
@@ -1714,10 +1722,10 @@ function renderInbox() {
     const nav = `<div class="dp-nav"><button type="button" data-ibnav="-1" aria-label="前一天">‹</button><button type="button" class="lab" data-ibnav="0">${d === t0 ? '今天 · ' : d === C.addDays(t0, 1) ? '明天 · ' : d === C.addDays(t0, -1) ? '昨天 · ' : ''}${viewLabel(d)}</button><button type="button" data-ibnav="1" aria-label="后一天">›</button></div>`;
     body = nav + (its.map((it) => `<div class="dp-item dd ${it.archived ? 'arch' : it.done ? 'done' : ''} ${colorOf(it)}" data-id="${it.id}" data-k="d${it.id}">${it.archived ? '' : `<button class="chk ${it.done ? 'on' : ''}" data-act="toggle" data-id="${it.id}" aria-label="勾完成"></button>`}<div class="lt"><b>${esc(it.title)}</b>${it.tags.length ? `<small>#${it.tags.map(esc).join(' #')}</small>` : ''}</div></div>`).join('') || '<div class="empty">这天还没有日规划。在上面的框里写；想排时间时，把卡片拖到日历上。</div>');
   } else {
-    const ws = S.ibxWeek || C.weekStart(t0), L = live(), gs = C.goalsOfWeek(L, ws, tz()), tw = C.weekStart(t0);
-    sub = gs.filter((g) => g.done).length + '/' + gs.length + ' 达成'; ph = '加一个周目标';
+    const ws = S.ibxWeek || C.weekStart(t0), L = live(), gs = goalsShown(ws), gc = gs.filter((g) => !g.archived), tw = C.weekStart(t0);
+    sub = gc.filter((g) => g.done).length + '/' + gc.length + ' 达成'; ph = '加一个周目标';
     const nav = `<div class="dp-nav"><button type="button" data-ibnav="-1" aria-label="上一周">‹</button><button type="button" class="lab" data-ibnav="0">${ws === tw ? '本周 · ' : ws === C.addDays(tw, 7) ? '下周 · ' : ws === C.addDays(tw, -7) ? '上周 · ' : ''}第 ${C.isoWeek(ws)} 周 <span>${+ws.slice(5, 7)}/${+ws.slice(8)}–${+C.addDays(ws, 6).slice(5, 7)}/${+C.addDays(ws, 6).slice(8)}</span></button><button type="button" data-ibnav="1" aria-label="下一周">›</button></div>`;
-    body = nav + (gs.map((g) => { const pr = C.goalProgress(g, L), f = Math.min(1, pr.planned ? pr.doneMin / pr.planned : pr.total ? pr.done / pr.total : 0); return `<div class="dp-item wk ${g.done ? 'done' : ''} ${colorOf(g)}" data-act="edit" data-id="${g.id}" data-k="w${g.id}"><button class="chk ${g.done ? 'on' : ''}" data-act="toggle" data-id="${g.id}" aria-label="勾完成"></button><div class="lt"><b>${esc(g.title)}</b>${pr.total ? `<small>完成 ${pr.done}/${pr.total} 块${pr.planned ? ' · ' + hrs(pr.doneMin) + '/' + hrs(pr.planned) + ' 小时' : ''}</small><span class="dp-bar"><i style="transform:scaleX(${Math.round(f * 1000) / 1000})"></i></span>` : ''}</div></div>`; }).join('') || '<div class="empty">这周还没有目标。在上面的框里写一个，日历里的时间块可以挂到它下面算进度。</div>');
+    body = nav + (gs.map((g) => { const pr = C.goalProgress(g, L), f = Math.min(1, pr.planned ? pr.doneMin / pr.planned : pr.total ? pr.done / pr.total : 0); return `<div class="dp-item wk ${g.archived ? 'arch' : g.done ? 'done' : ''} ${colorOf(g)}" data-act="edit" data-id="${g.id}" data-k="w${g.id}">${g.archived ? '' : `<button class="chk ${g.done ? 'on' : ''}" data-act="toggle" data-id="${g.id}" aria-label="勾完成"></button>`}<div class="lt"><b>${esc(g.title)}</b>${pr.total && !g.archived ? `<small>完成 ${pr.done}/${pr.total} 块${pr.planned ? ' · ' + hrs(pr.doneMin) + '/' + hrs(pr.planned) + ' 小时' : ''}</small><span class="dp-bar"><i style="transform:scaleX(${Math.round(f * 1000) / 1000})"></i></span>` : ''}</div></div>`; }).join('') || '<div class="empty">这周还没有目标。在上面的框里写一个，日历里的时间块可以挂到它下面算进度。</div>');
   }
   // 正在文件夹的小输入框里打字时重画：把光标和没打完的字放回去
   const ae = document.activeElement, fa = ae && ae.closest && ae.closest('#inbox .ibx-fadd'), fk = fa ? fa.dataset.fadd : null, fv = fa ? ae.value : '';
@@ -1839,9 +1847,10 @@ function markMissed() { const nw = C.nowWall(tz()).slice(0, 16); if (nw === miss
 function calHTML(days) {
   const L = live(), t = today();
   const n = days.length, B = bufOf(n), all = Array.from({ length: n + 2 * B }, (_, i) => C.addDays(days[0], i - B));
-  const goals = C.goalsOfWeek(L, days[0], tz());
+  const goals = goalsShown(days[0]);
   const goalsHTML = !S.goalBar ? '' : `<div class="goals"><span class="lab">${days.length === 1 ? '这周目标' : '本周目标'}</span>${goals.map((g) => {
     const p = C.goalProgress(g, L), f = Math.min(1, p.planned ? p.doneMin / p.planned : p.total ? p.done / p.total : 0), fr = Math.round(f * 1000) / 1000;
+    if (g.archived) return `<div class="goal arch g${GC.get(g.id) || 0}" data-k="g${g.id}"><button class="gt" data-act="edit" data-id="${g.id}">${esc(g.title)}</button></div>`;
     return `<div class="goal ${g.done ? 'done' : ''} g${GC.get(g.id) || 0}" data-k="g${g.id}" data-p="${fr}"><span class="gbar"><i style="transform:scaleX(${fr})"></i></span><button class="chk ${g.done ? 'on' : ''} g${GC.get(g.id) || 0}" style="position:relative;left:0;top:0" data-act="toggle" data-id="${g.id}" aria-label="完成目标"></button><button class="gt" data-act="edit" data-id="${g.id}">${esc(g.title)}</button>${p.total ? `<span class="gp">${p.done}/${p.total} 块${p.planned ? ' · ' + hrs(p.doneMin) + '/' + hrs(p.planned) + 'h' : ''}</span>` : ''}</div>`;
   }).join('')}<button class="addg" data-act="addgoal" data-date="${days[0]}">+ 周目标</button><button class="gx" data-act="hidegoals" aria-label="隐藏本周目标栏" title="隐藏本周目标栏（G 键切换，设置里也能打开）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button></div>`;
   const head = all.map((d) => {
@@ -3693,14 +3702,15 @@ function menuStripHTML() {
   }).join('');
 }
 function menuGoalsHTML() {
-  const L = live(), goals = C.goalsOfWeek(L, menuWeek, tz());
+  const L = live(), goals = goalsShown(menuWeek);
   return '<div class="mm-gh"><span>周目标</span><button data-mact="addgoal">＋ 添加</button></div>' + goals.map((g) => {
     const p = C.goalProgress(g, L), f = Math.min(1, p.planned ? p.doneMin / p.planned : p.total ? p.done / p.total : 0);
+    if (g.archived) return `<button class="mm-goal arch g${GC.get(g.id) || 0}" data-mact="goal" data-id="${g.id}"><span>${esc(g.title)}</span></button>`;
     return `<button class="mm-goal ${g.done ? 'done' : ''} g${GC.get(g.id) || 0}" data-mact="goal" data-id="${g.id}"><i style="transform:scaleX(${Math.round(f * 1000) / 1000})"></i><span>${esc(g.title)}</span><em>${p.done}/${p.total} 块</em></button>`;
   }).join('');
 }
 function menuWeekHead() { const t = C.weekStart(today()); return (menuWeek === t ? '本周' : menuWeek === C.addDays(t, 7) ? '下周' : menuWeek === C.addDays(t, -7) ? '上周' : (+menuWeek.slice(5, 7)) + '月' + (+menuWeek.slice(8)) + '日那周') + ' · 第' + C.isoWeek(menuWeek) + '周'; }
-const BUILD = 'v1220-1';
+const BUILD = 'v1220-2';
 // iOS 有时不理 CSS，长按还是会开始选字：输入框以外一律拦掉
 document.addEventListener('selectstart', (e) => { const t = e.target.nodeType === 1 ? e.target : e.target.parentElement; if (!t || !t.closest('input,textarea,[contenteditable],.st-code code,.selectable')) e.preventDefault(); });
 const motionTag = () => (M.on() ? '动效开' : M.reduced() ? '动效关（系统减弱或设置）' : '动效关');
