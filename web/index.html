@@ -270,6 +270,11 @@ main{--calbg:var(--surf)}
 .blk.g.done{--cd:light-dark(color-mix(in oklab,var(--c) 70%,#000),var(--c));background:light-dark(color-mix(in srgb,var(--c) 42%,var(--calbg,var(--surf))),color-mix(in srgb,var(--cb) 60%,var(--calbg,var(--surf))));color:color-mix(in srgb,var(--cf) 74%,transparent)}
 .blk.done .bm{opacity:.8}
 .blk.done .bt span{background-image:linear-gradient(color-mix(in srgb,currentColor 40%,transparent),color-mix(in srgb,currentColor 40%,transparent))}
+/* 已归档：留在原处，字上一条删除线，没有勾、没有完成状态，整体淡一点 */
+.blk.arch{opacity:.55;padding-left:8px}.blk.tiny.arch{padding-left:8px}
+.blk.arch .bt span{background-size:100% 1.5px}
+.adi.arch,.mi.arch{opacity:.55;text-decoration:line-through}
+.dp-item.arch{opacity:.55;padding-left:12px}.dp-item.arch .lt b{text-decoration:line-through}
 /* 时间过了还没打勾：保持原色，右上角一个小红点提醒 */
 .blk.miss::before{content:"";position:absolute;top:5px;right:5px;width:7px;height:7px;border-radius:50%;background:var(--red);box-shadow:0 0 0 1.5px var(--calbg,var(--surf));pointer-events:none;z-index:1}
 .blk.tiny.miss::before{top:50%;margin-top:-3.5px}.blk.xnarrow.miss::before{top:2px;right:2px;width:5px;height:5px}
@@ -1704,10 +1709,10 @@ function renderInbox() {
     body = `<div class="ibx-folds">${fs.map(grp).join('')}<button type="button" class="ibx-fnew" data-fnew>＋ 新建文件夹</button></div><div class="ibx-loose"${fs.length ? ' data-fd="" title="把文件夹里的卡片拖到这里就移出文件夹"' : ''}>${rows('') || (fs.length ? '' : '<div class="empty">空的。用上面的框，或者一句话录入里不带时间的内容，都会放进这里。</div>')}</div>`;
   } else if (tab === 'day') {
     const d = S.ibxDay || t0;
-    const its = S.items.filter((it) => it.level === 'daily' && !it.start && it.planDate === d && !it.archived).sort((a, b) => a.done - b.done || a.id - b.id);
-    sub = its.filter((x) => x.done).length + '/' + its.length + ' 完成'; ph = '给这天加一条';
+    const its = S.items.filter((it) => it.level === 'daily' && !it.start && it.planDate === d).sort((a, b) => a.archived - b.archived || a.done - b.done || a.id - b.id), cnt = its.filter((x) => !x.archived);
+    sub = cnt.filter((x) => x.done).length + '/' + cnt.length + ' 完成'; ph = '给这天加一条';
     const nav = `<div class="dp-nav"><button type="button" data-ibnav="-1" aria-label="前一天">‹</button><button type="button" class="lab" data-ibnav="0">${d === t0 ? '今天 · ' : d === C.addDays(t0, 1) ? '明天 · ' : d === C.addDays(t0, -1) ? '昨天 · ' : ''}${viewLabel(d)}</button><button type="button" data-ibnav="1" aria-label="后一天">›</button></div>`;
-    body = nav + (its.map((it) => `<div class="dp-item dd ${it.done ? 'done' : ''} ${colorOf(it)}" data-id="${it.id}" data-k="d${it.id}"><button class="chk ${it.done ? 'on' : ''}" data-act="toggle" data-id="${it.id}" aria-label="勾完成"></button><div class="lt"><b>${esc(it.title)}</b>${it.tags.length ? `<small>#${it.tags.map(esc).join(' #')}</small>` : ''}</div></div>`).join('') || '<div class="empty">这天还没有日规划。在上面的框里写；想排时间时，把卡片拖到日历上。</div>');
+    body = nav + (its.map((it) => `<div class="dp-item dd ${it.archived ? 'arch' : it.done ? 'done' : ''} ${colorOf(it)}" data-id="${it.id}" data-k="d${it.id}">${it.archived ? '' : `<button class="chk ${it.done ? 'on' : ''}" data-act="toggle" data-id="${it.id}" aria-label="勾完成"></button>`}<div class="lt"><b>${esc(it.title)}</b>${it.tags.length ? `<small>#${it.tags.map(esc).join(' #')}</small>` : ''}</div></div>`).join('') || '<div class="empty">这天还没有日规划。在上面的框里写；想排时间时，把卡片拖到日历上。</div>');
   } else {
     const ws = S.ibxWeek || C.weekStart(t0), L = live(), gs = C.goalsOfWeek(L, ws, tz()), tw = C.weekStart(t0);
     sub = gs.filter((g) => g.done).length + '/' + gs.length + ' 达成'; ph = '加一个周目标';
@@ -1830,7 +1835,7 @@ function foldAt(x, y, it) {
 // 时间轴上一块是否已经过了结束时间（只给没打勾的标小红点）
 function missed(d, e) { const nw = C.nowWall(tz()), t = nw.slice(0, 10); return d < t || (d === t && e <= +nw.slice(11, 13) * 60 + +nw.slice(14, 16)); }
 let missMin = '';
-function markMissed() { const nw = C.nowWall(tz()).slice(0, 16); if (nw === missMin) return; missMin = nw; for (const b of document.querySelectorAll('.col .blk[data-k]:not(.done)')) { const d = (b.dataset.k.split('@')[1] || ''); if (d) b.classList.toggle('miss', missed(d, +b.dataset.e)); } }
+function markMissed() { const nw = C.nowWall(tz()).slice(0, 16); if (nw === missMin) return; missMin = nw; for (const b of document.querySelectorAll('.col .blk[data-k]:not(.done):not(.arch)')) { const d = (b.dataset.k.split('@')[1] || ''); if (d) b.classList.toggle('miss', missed(d, +b.dataset.e)); } }
 function calHTML(days) {
   const L = live(), t = today();
   const n = days.length, B = bufOf(n), all = Array.from({ length: n + 2 * B }, (_, i) => C.addDays(days[0], i - B));
@@ -1844,18 +1849,18 @@ function calHTML(days) {
     const [, mo, dd] = d.split('-').map(Number);
     return `<div class="dh ${d === t ? 'today' : ''}" data-act="gotoday" data-date="${d}"><span class="wd">${C.WD[C.weekday(d)]}${days.length === 1 ? ' · ' + mo + '月' : ''}</span><span class="dn">${dd}</span><span class="dc">${m ? hrs(m) + 'h' : ''}</span></div>`;
   }).join('');
-  const allday = all.map((d) => `<div class="adc" data-date="${d}">${L.filter((it) => it.level === 'daily' && C.onDayAllDay(it, d, tz())).map((it) =>
-    `<div class="adi ${it.done ? 'done' : ''} ${colorOf(it)}" data-id="${it.id}" data-k="a${it.id}@${d}"><span class="chk ${it.done ? 'on' : ''}" style="position:relative;left:0;top:0;width:12px;height:12px" data-act="toggle" data-id="${it.id}"></span>${esc(it.title)}</div>`).join('')}</div>`).join('');
+  const allday = all.map((d) => `<div class="adc" data-date="${d}">${S.items.filter((it) => it.level === 'daily' && C.onDayAllDay(it, d, tz())).map((it) =>
+    `<div class="adi ${it.archived ? 'arch' : it.done ? 'done' : ''} ${colorOf(it)}" data-id="${it.id}" data-k="a${it.id}@${d}">${it.archived ? '' : `<span class="chk ${it.done ? 'on' : ''}" style="position:relative;left:0;top:0;width:12px;height:12px" data-act="toggle" data-id="${it.id}"></span>`}${esc(it.title)}</div>`).join('')}</div>`).join('');
   const h = H();
   const cols = all.map((d) => {
     const segs = [];
-    for (const it of L) { if (it.level !== 'daily') continue; const sg = C.segmentOnDay(it, d, tz()); if (sg) segs.push(Object.assign(sg, { it })); }
+    for (const it of S.items) { if (it.level !== 'daily') continue; const sg = C.segmentOnDay(it, d, tz()); if (sg) segs.push(Object.assign(sg, { it })); }
     C.layoutColumns(segs); cascade(segs);
     const blocks = segs.map((sg) => {
       const it = sg.it, top = sg.s / 60 * h, ht = Math.max(MINH, (sg.e - sg.s) / 60 * h - 1);
       const v = C.view(it, tz());
-      return `<div class="blk ${it.done ? 'done' : missed(d, sg.e) ? 'miss' : ''} ${colorOf(it)} ${ht < 34 ? 'short' : ''} ${ht < 26 ? 'tiny' : ''}" title="${esc(it.title)}" data-id="${it.id}" data-k="b${it.id}@${d}" data-s="${sg.s}" data-e="${sg.e}" style="top:${top}px;height:${ht}px;${cascadeCss(sg)}">
-        <button class="chk" data-act="toggle" data-id="${it.id}" aria-label="勾完成"></button>
+      return `<div class="blk ${it.archived ? 'arch' : it.done ? 'done' : missed(d, sg.e) ? 'miss' : ''} ${colorOf(it)} ${ht < 34 ? 'short' : ''} ${ht < 26 ? 'tiny' : ''}" title="${esc(it.title)}" data-id="${it.id}" data-k="b${it.id}@${d}" data-s="${sg.s}" data-e="${sg.e}" style="top:${top}px;height:${ht}px;${cascadeCss(sg)}">
+        ${it.archived ? '' : `<button class="chk" data-act="toggle" data-id="${it.id}" aria-label="勾完成"></button>`}
         <div class="bt"><span>${esc(it.title)}</span></div><div class="bm">${v.start === v.end ? v.start.slice(11) : v.start.slice(11) + '–' + v.end.slice(11)}${sg.contEnd ? ' →' : ''}</div><div class="rs"></div><div class="rs t"></div></div>`;
     }).join('');
     return `<div class="col ${d === t ? 'today' : ''}" data-date="${d}">${blocks}${d === t ? `<div class="nowline" style="transform:translateY(${C.wallToMin(C.nowWall(tz())) / 60 * h}px)"></div>` : ''}</div>`;
@@ -1875,10 +1880,10 @@ function monthHTML() {
     rows += '<div class="mrow">';
     for (let i = 0; i < 7; i++) {
       const d = C.addDays(gs, w * 7 + i);
-      const its = L.filter((it) => it.level === 'daily' && it.start && (C.onDayAllDay(it, d, tz()) || C.segmentOnDay(it, d, tz())))
+      const its = S.items.filter((it) => it.level === 'daily' && it.start && (C.onDayAllDay(it, d, tz()) || C.segmentOnDay(it, d, tz())))
         .sort((a, b) => (C.view(a, tz()).start || '').localeCompare(C.view(b, tz()).start || ''));
       const m = C.plannedMinutes(L, d, tz()); const max = isMobile() ? 3 : 4;
-      rows += `<div class="mc ${d.slice(0, 7) !== ms.slice(0, 7) ? 'other' : ''} ${d === t ? 'today' : ''}" data-act="openday" data-date="${d}"><div class="mn"><b>${+d.slice(8)}</b><span>${m ? hrs(m) + 'h' : ''}</span></div>${its.slice(0, max).map((it) => { const v = C.view(it, tz()); return `<div class="mi ${it.done ? 'done' : ''}">${v.allDay ? '' : `<i>${v.start.slice(11)}</i>`}${esc(it.title)}</div>`; }).join('')}${its.length > max ? `<div class="mi more">还有 ${its.length - max} 条</div>` : ''}</div>`;
+      rows += `<div class="mc ${d.slice(0, 7) !== ms.slice(0, 7) ? 'other' : ''} ${d === t ? 'today' : ''}" data-act="openday" data-date="${d}"><div class="mn"><b>${+d.slice(8)}</b><span>${m ? hrs(m) + 'h' : ''}</span></div>${its.slice(0, max).map((it) => { const v = C.view(it, tz()); return `<div class="mi ${it.archived ? 'arch' : it.done ? 'done' : ''}">${v.allDay ? '' : `<i>${v.start.slice(11)}</i>`}${esc(it.title)}</div>`; }).join('')}${its.length > max ? `<div class="mi more">还有 ${its.length - max} 条</div>` : ''}</div>`;
     }
     rows += '</div>';
   }
@@ -2259,7 +2264,7 @@ function openEditor(item, defaults) {
         modalHook = null;
         const k = x.dataset.x; closeModal();
         if (k === 'del') await removeItem(it.id);
-        if (k === 'archive') await updateItem(it.id, { archived: !it.archived }, it.archived ? '已取消归档' : '已归档，不会再出现在日历和统计里');
+        if (k === 'archive') await updateItem(it.id, { archived: !it.archived }, it.archived ? '已取消归档' : '已归档：留在原处划掉，不算进统计');
         if (k === 'unsched') await updateItem(it.id, { start: null, end: null, allDay: false }, '已移回规划');
         return;
       }
@@ -2335,7 +2340,7 @@ function openCarry() {
     const its = C.unfinishedUpTo(S.items, t, tz()).filter((i) => !S.dismissed.has(i.id));
     const groups = {}; its.forEach((i) => (groups[C.view(i, tz()).date] = groups[C.view(i, tz()).date] || []).push(i));
     sh.innerHTML = `<h3>未完成的条目（${its.length}）</h3>
-    <p class="note" style="margin-top:0">顺延会保持原来的时段和时长，只换日期。归档表示不管了，不会再出现。</p>
+    <p class="note" style="margin-top:0">顺延会保持原来的时段和时长，只换日期。归档表示不管了：留在原处划掉，不算进统计。</p>
     <div class="filters"><span>顺延到</span><div class="seg"><button data-tg="${t}" class="${target === t ? 'on' : ''}">今天</button><button data-tg="${C.addDays(t, 1)}" class="${target === C.addDays(t, 1) ? 'on' : ''}">明天</button></div><input type="date" id="tgDate" value="${target}" style="height:36px;border:1px solid var(--line);border-radius:7px;padding:0 8px;background:var(--bg2)"></div>
     ${Object.keys(groups).sort().map((d) => `<div style="margin-top:8px;font-weight:800;font-size:13px">${d === t ? '今天' : +d.slice(5, 7) + '月' + +d.slice(8) + '日 ' + C.WD[C.weekday(d)]}</div>${groups[d].map((i) => { const v = C.view(i, tz()); return `<div class="cr"><div class="lt"><b>${esc(i.title)}</b><small>${v.allDay ? '全天' : v.start.slice(11) + '–' + v.end.slice(11)}</small></div><button class="btn sm" data-c="carry" data-id="${i.id}">顺延</button><button class="btn sm" data-c="arch" data-id="${i.id}">归档</button><button class="btn sm" data-c="keep" data-id="${i.id}">留着</button></div>`; }).join('')}`).join('') || '<div class="empty">都处理完了。</div>'}
     <div class="btns" style="margin-top:14px">${its.length ? `<button class="btn pri" data-c="all">全部顺延到 ${+target.slice(5, 7)}月${+target.slice(8)}日（${its.length}）</button>` : ''}<button class="btn" data-c="close">关闭</button></div>`;
@@ -3695,7 +3700,7 @@ function menuGoalsHTML() {
   }).join('');
 }
 function menuWeekHead() { const t = C.weekStart(today()); return (menuWeek === t ? '本周' : menuWeek === C.addDays(t, 7) ? '下周' : menuWeek === C.addDays(t, -7) ? '上周' : (+menuWeek.slice(5, 7)) + '月' + (+menuWeek.slice(8)) + '日那周') + ' · 第' + C.isoWeek(menuWeek) + '周'; }
-const BUILD = 'v1214-3';
+const BUILD = 'v1220-1';
 // iOS 有时不理 CSS，长按还是会开始选字：输入框以外一律拦掉
 document.addEventListener('selectstart', (e) => { const t = e.target.nodeType === 1 ? e.target : e.target.parentElement; if (!t || !t.closest('input,textarea,[contenteditable],.st-code code,.selectable')) e.preventDefault(); });
 const motionTag = () => (M.on() ? '动效开' : M.reduced() ? '动效关（系统减弱或设置）' : '动效关');
