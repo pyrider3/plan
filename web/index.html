@@ -264,6 +264,12 @@ main{--calbg:var(--surf)}
 .blk.narrow.ncomp{padding-top:3px}.blk.narrow.ncomp .bt{display:block;white-space:nowrap;text-overflow:ellipsis}.blk.narrow.ncomp .bm{display:none}
 .blk.narrow.short{padding:1px 4px 0 21px}.blk.narrow.short .chk{top:50%;margin-top:-7px}
 .blk.narrow.tiny{padding:0 4px 0 20px}.blk.narrow.tiny .chk{left:4px;width:12px;height:12px;margin-top:-6px}
+/* 很矮（15 分钟、后面又紧接着别的块）：字和勾缩小，完整放进这一条里 */
+.blk.tiny.micro{font-size:11.5px;border-radius:5px;padding-left:21px}.blk.tiny.micro .chk{left:7px;width:10px;height:10px;margin-top:-5px;border-width:1.5px}
+.blk.tiny.micro .chk::after{width:5px;height:2.5px;border-width:0 0 1.5px 1.5px}.blk.tiny.micro.arch{padding-left:8px}
+.blk.tiny.micro.done{box-shadow:0 0 0 1.5px var(--calbg,var(--surf))}.blk.tiny.micro .bt{line-height:1.15}
+.blk.tiny.nano{font-size:9.5px}.blk.tiny.nano .chk{width:9px;height:9px;margin-top:-4.5px}
+.blk.tiny.micro.miss::before{width:5px;height:5px;margin-top:-2.5px}
 /* 极窄：只留一个勾，名字靠悬停或点开看 */
 .blk.xnarrow{padding:0}.blk.xnarrow .bt,.blk.xnarrow .bm{display:none}.blk.xnarrow .chk{left:50%;margin-left:-7px}
 .blk{transition:opacity .25s,transform .32s cubic-bezier(.3,0,.3,1),box-shadow .2s,background-color .3s,color .3s}
@@ -544,6 +550,9 @@ textarea.code{width:100%;height:160px;font:12px/1.4 ui-monospace,monospace;borde
   .n7 .blk{padding:3px 3px 2px 4px;font-size:11px;border-radius:9px}
   .n7 .blk .chk{position:relative;left:auto;top:auto;width:14px;height:14px;margin-bottom:1px}
   .n7 .blk .chk::before{inset:-8px}
+  /* 一行高的短块：小圆圈在左，标题在右，都垂直居中 */
+  .n7 .blk.tiny{padding:0 2px 0 3px;gap:2px}.n7 .blk.tiny .chk{flex:none;width:11px;height:11px;margin:0;border-width:1.5px}
+  .n7 .blk.tiny.micro{padding:0 2px 0 3px;font-size:10px;border-radius:5px}.n7 .blk.tiny.micro .chk{left:auto;top:auto;width:9px;height:9px;margin:0}
   .n7 .blk .bm{display:none}
   .n7 .adi{font-size:10.5px;padding:2px 4px}
   .hours div{font-size:11px;padding-right:6px}
@@ -1617,6 +1626,9 @@ async function toggleDone(id) {
 /* 时间轴视图：可见天数，以及左右各多画几天做缓冲 */
 const SPAN = { day: 1, d2: 2, d3: 3, week: 7 };
 const MINH = 20; // 日程块最矮多高（像素）
+// 块的高度。很短的块会撑到 MINH，但后面紧接着有别的块（nx = 它的开始分钟）时，只撑到那块的上边，不然标题会被盖住一截
+function blkH(s, e, nx, h) { const real = (e - s) / 60 * h - 1, room = nx == null ? MINH : (nx - s) / 60 * h - 1; return Math.max(real, Math.min(MINH, Math.max(11, room))); }
+function sizeCls(ht) { return (ht < 34 ? 'short ' : '') + (ht < 26 ? 'tiny ' : '') + (ht < 18 ? 'micro ' : '') + (ht < 14 ? 'nano' : ''); }
 const isTL = (v) => (v || S.view) in SPAN;
 const span = () => SPAN[S.view] || 1;
 const bufOf = (n) => Math.max(n, 3);
@@ -1868,10 +1880,11 @@ function calHTML(days) {
     const segs = [];
     for (const it of S.items) { if (it.level !== 'daily') continue; const sg = C.segmentOnDay(it, d, tz()); if (sg) segs.push(Object.assign(sg, { it })); }
     C.layoutColumns(segs); cascade(segs);
+    for (const g of segs) { const end = Math.max(g.e, g.s + 15), nx = Math.min(...segs.filter((x) => x !== g && x.s >= end).map((x) => x.s)); g.nx = isFinite(nx) ? nx : null; }
     const blocks = segs.map((sg) => {
-      const it = sg.it, top = sg.s / 60 * h, ht = Math.max(MINH, (sg.e - sg.s) / 60 * h - 1);
+      const it = sg.it, top = sg.s / 60 * h, ht = blkH(sg.s, sg.e, sg.nx, h);
       const v = C.view(it, tz());
-      return `<div class="blk ${it.archived ? 'arch' : it.done ? 'done' : missed(d, sg.e) ? 'miss' : ''} ${colorOf(it)} ${ht < 34 ? 'short' : ''} ${ht < 26 ? 'tiny' : ''}" title="${esc(it.title)}" data-id="${it.id}" data-k="b${it.id}@${d}" data-s="${sg.s}" data-e="${sg.e}" style="top:${top}px;height:${ht}px;${cascadeCss(sg)}">
+      return `<div class="blk ${it.archived ? 'arch' : it.done ? 'done' : missed(d, sg.e) ? 'miss' : ''} ${colorOf(it)} ${sizeCls(ht)}" title="${esc(it.title)}" data-id="${it.id}" data-k="b${it.id}@${d}" data-s="${sg.s}" data-e="${sg.e}"${sg.nx == null ? '' : ` data-nx="${sg.nx}"`} style="top:${top}px;height:${ht}px;${cascadeCss(sg)}">
         ${it.archived ? '' : `<button class="chk" data-act="toggle" data-id="${it.id}" aria-label="勾完成"></button>`}
         <div class="bt"><span>${esc(it.title)}</span></div><div class="bm">${v.start === v.end ? v.start.slice(11) : v.start.slice(11) + '–' + v.end.slice(11)}${sg.contEnd ? ' →' : ''}</div><div class="rs"></div><div class="rs t"></div></div>`;
     }).join('');
@@ -3199,8 +3212,8 @@ function fitBlocks() { const m7 = isMobile() && !!$('#main .cal.n7'); /* 手机�
 { let fbRaf = 0; new ResizeObserver(() => { if (!fbRaf) fbRaf = requestAnimationFrame(() => { fbRaf = 0; fitBlocks(); }); }).observe($('#main')); }
 function rescale(h) {
   $$('.col .blk[data-s]').forEach((b) => {
-    const s = +b.dataset.s, e = +b.dataset.e, ht = Math.max(MINH, (e - s) / 60 * h - 1);
-    b.style.top = (s / 60 * h) + 'px'; b.style.height = ht + 'px'; b.classList.toggle('short', ht < 34); b.classList.toggle('tiny', ht < 26);
+    const s = +b.dataset.s, e = +b.dataset.e, ht = blkH(s, e, b.dataset.nx == null ? null : +b.dataset.nx, h);
+    b.style.top = (s / 60 * h) + 'px'; b.style.height = ht + 'px'; b.classList.toggle('short', ht < 34); b.classList.toggle('tiny', ht < 26); b.classList.toggle('micro', ht < 18); b.classList.toggle('nano', ht < 14);
   });
   placeNow(h);
   const u = $('.selui'); if (u && u.dataset.s != null) layoutSel(u, +u.dataset.s, +u.dataset.e);
@@ -3768,7 +3781,7 @@ function menuGoalsHTML() {
   }).join('');
 }
 function menuWeekHead() { const t = C.weekStart(today()); return (menuWeek === t ? '本周' : menuWeek === C.addDays(t, 7) ? '下周' : menuWeek === C.addDays(t, -7) ? '上周' : (+menuWeek.slice(5, 7)) + '月' + (+menuWeek.slice(8)) + '日那周') + ' · 第' + C.isoWeek(menuWeek) + '周'; }
-const BUILD = 'v1223-2';
+const BUILD = 'v1223-3';
 // iOS 有时不理 CSS，长按还是会开始选字：输入框以外一律拦掉
 document.addEventListener('selectstart', (e) => { const t = e.target.nodeType === 1 ? e.target : e.target.parentElement; if (!t || !t.closest('input,textarea,[contenteditable],.st-code code,.selectable')) e.preventDefault(); });
 const motionTag = () => (M.on() ? '动效开' : M.reduced() ? '动效关（系统减弱或设置）' : '动效关');
