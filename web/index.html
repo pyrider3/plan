@@ -218,6 +218,8 @@ main{flex:1;display:flex;flex-direction:column;min-height:0;overflow:hidden;back
 .allday{min-height:30px;padding-bottom:4px}
 .adc{padding:2px 3px;display:flex;flex-direction:column;gap:3px;min-height:28px;border-radius:12px}
 .adc{transition:background-color .2s}
+.adi .chk{flex:none}
+.adi.addraft{background:var(--acc);color:#111;box-shadow:inset 0 0 0 2px var(--ink);pointer-events:none}
 .adc.drop{background:color-mix(in srgb,var(--acc) 40%,transparent)}
 .adi{font-size:12px;font-weight:700;padding:3px 8px;border-radius:10px;background:var(--blk);color:var(--bkf);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;display:flex;gap:5px;align-items:center}
 .adi.g{background:var(--cb);color:var(--cf)}
@@ -2111,9 +2113,11 @@ let tapEl = null;
 document.addEventListener('pointerdown', (e) => { tapEl = (e.target.closest && e.target.closest('.dp-item, .ibx-item, .goal, .adi, .li')) || null; }, true);
 function openEditor(item, defaults) {
   const isNew = !item; const it = item || Object.assign({ title: '', level: 'daily', tags: [], people: [], note: '', done: false, archived: false, parentId: null, start: null, end: null }, defaults || {});
-  const v = it.start ? (isNew ? (it.allDay || C.isYmd(it.start) ? { allDay: true, date: it.start } : { allDay: false, date: it.start.slice(0, 10), start: it.start, end: it.end }) : C.view(it, tz())) : null;
+  const v = it.start ? (isNew ? (it.allDay || C.isYmd(it.start) ? { allDay: true, date: it.start, endDate: it.end || it.start } : { allDay: false, date: it.start.slice(0, 10), start: it.start, end: it.end }) : C.view(it, tz())) : null;
   const date = v ? v.date : '', t1 = v && !v.allDay ? v.start.slice(11) : '09:00', t2 = v && !v.allDay ? v.end.slice(11) : C.minToHM(540 + ND());
   const allDay = v ? v.allDay : false;
+  // 全天跨了几天（0 = 只有一天）；改日期时整段一起挪
+  const adSpan = allDay && it.level !== 'weekly' && v.endDate > v.date ? Math.round((Date.parse(v.endDate) - Date.parse(v.date)) / 864e5) : 0;
   const tagsAll = [...new Set(S.items.flatMap((i) => i.tags))];
   const peopleAll = [...new Set(S.items.flatMap((i) => i.people))];
   const goals = weekGoalOptions(date || null, it.parentId);
@@ -2171,11 +2175,13 @@ function openEditor(item, defaults) {
     const fm = $('#ed', sh), f = fm.elements;
     // 日历上的占位块（新建）或高亮的原块（编辑），浮层贴着它放
     const liveCol = (d) => $$('#main .col[data-date="' + d + '"]').find((c) => !c.closest('.vt-ghost'));
-    let draft = null, hiBlk = null, spacer = null, mounted = false;
+    let draft = null, adDraft = null, hiBlk = null, spacer = null, mounted = false;
     const placeDraft = () => {
       if (!isNew) return;
       const d = f.date.value, timed = !!d && !f.allDay.checked && f.level.value !== 'weekly';
       const col = timed ? liveCol(d) : null;
+      if (d && f.allDay.checked && f.level.value === 'daily') adDraft = showAdDraft(d, C.addDays(d, adSpan), f.title.value.trim())[0] || null;
+      else if (adDraft) { hideAdDraft(); adDraft = null; }
       if (!col) { if (draft) { draft.remove(); draft = null; } return; }
       const a = mins(f.t1.value), b0 = mins(f.t2.value); if (a == null || b0 == null) return;
       const b = b0 >= a ? b0 : 1440, h = H();
@@ -2187,7 +2193,7 @@ function openEditor(item, defaults) {
       draftFrom = null;
       $('b', draft).textContent = f.title.value.trim() || '新条目'; $('span', draft).textContent = f.t1.value + '–' + f.t2.value;
     };
-    const anchorEl = () => draft || hiBlk;
+    const anchorEl = () => draft || adDraft || hiBlk;
     // 刚点的那张卡片（规划栏、周目标、全天条、列表）优先：从左边点开就贴着左边，不跑到日历里那一块旁边
     const tapped = !isNew && tapEl && tapEl.isConnected && (+tapEl.dataset.id === it.id || (tapEl.dataset.k || '').replace(/^[a-z]/, '').split('@')[0] === String(it.id)) ? tapEl : null;
     if (tapped && tapped.closest('#inbox')) hiBlk = tapped;
@@ -2220,6 +2226,7 @@ function openEditor(item, defaults) {
       sh.style.transformOrigin = (side === 'left' ? '0' : side === 'right' ? '100%' : '50%') + ' ' + Math.round(Math.max(0, Math.min(h, r.top + r.height / 2 - top))) + 'px';
     };
     edCleanup = () => {
+      if (adDraft) { hideAdDraft(); adDraft = null; }
       if (hiBlk) hiBlk.classList.remove('editing');
       if (spacer) {
         const sp = spacer; spacer = null; const sc = sp.parentNode;
@@ -2237,6 +2244,7 @@ function openEditor(item, defaults) {
     const hm = (m) => C.minToHM(((m % 1440) + 1440) % 1440);
     const dur = () => { const a = mins(f.t1.value), b = mins(f.t2.value); if (a == null || b == null) return 60; let d = b - a; if (d < 0) d += 1440; return d; };
     const dLab = (d) => (d === t ? '今天 ' : d === tm ? '明天 ' : '') + (+d.slice(5, 7)) + '月' + (+d.slice(8)) + '日 ' + C.WD[C.weekday(d)];
+    const mdLab = (d) => (+d.slice(5, 7)) + '月' + (+d.slice(8)) + '日';
     const sync = () => {
       const lvl = f.level.value, wk = lvl === 'weekly', d = f.date.value, ad = f.allDay.checked || wk;
       const same = (a, b) => (wk ? !!a && !!b && C.weekStart(a) === C.weekStart(b) : a === b);
@@ -2263,7 +2271,7 @@ function openEditor(item, defaults) {
       $('#edKind', fm).textContent = isNew ? '新条目' : C.LEVELS[lvl] || '';
       $('#edSum', fm).textContent = wk ? (d ? (+C.weekStart(d).slice(5, 7)) + '月' + (+C.weekStart(d).slice(8)) + '日那周' : '这周')
         : !d ? (lvl === 'daily' ? '在规划里，还没排时间' : '没定日期')
-        : ad ? dLab(d) + ' · 全天' : dLab(d) + ' · ' + f.t1.value + '–' + f.t2.value + ' · ' + hrs(du) + ' 小时';
+        : ad ? (adSpan ? mdLab(d) + ' – ' + mdLab(C.addDays(d, adSpan)) + ' · 全天 · 共 ' + (adSpan + 1) + ' 天' : dLab(d) + ' · 全天') : dLab(d) + ' · ' + f.t1.value + '–' + f.t2.value + ' · ' + hrs(du) + ' 小时';
       placeDraft();
     };
     const setT = (name, m) => { f[name].value = hm(m); if (name === 't1') lastT1 = f.t1.value; };
@@ -2313,7 +2321,7 @@ function openEditor(item, defaults) {
       const d = f.date.value;
       if (lvl === 'weekly') { start = C.weekStart(d || S.cursor); ad = true; }
       else if (d) {
-        if (f.allDay.checked) { start = d; ad = true; }
+        if (f.allDay.checked) { start = d; end = adSpan ? C.addDays(d, adSpan) : null; ad = true; }
         else { start = d + 'T' + (f.t1.value || '09:00'); end = d + 'T' + (f.t2.value || C.minToHM(540 + ND())); if (end < start) end = C.wallAddMin(end, 1440); }
       }
       const split = (s) => s.split(/[,，、]+/).map((x) => x.trim()).filter(Boolean);
@@ -2604,6 +2612,32 @@ function adcAt(x, y) {
   for (const c of $$('.adc', cal)) { const r = c.getBoundingClientRect(); if (x >= r.left && x < r.right) return c; }
   return null;
 }
+// 鼠标横坐标落在哪一天（超出两边就算最边上那天）
+function adDateAt(x) {
+  const cal = $('#main > .cal:not(.vt-ghost)'), clip = cal && $('.grid .clip', cal); if (!clip) return null;
+  const cr = clip.getBoundingClientRect(), cx = Math.max(cr.left + 1, Math.min(cr.right - 1, x));
+  const c = $$('.adc', cal).find((e) => { const r = e.getBoundingClientRect(); return cx >= r.left && cx < r.right; });
+  return c ? c.dataset.date : null;
+}
+// 全天行里的占位条：拖动时和新建框打开时都用它，盖住 from 到 to 的每一天
+function showAdDraft(from, to, title) {
+  const cal = $('#main > .cal:not(.vt-ghost)'); if (!cal) return [];
+  const out = [];
+  for (const c of $$('.adc', cal)) {
+    let e = $('.addraft', c); const on = c.dataset.date >= from && c.dataset.date <= to;
+    if (!on) { if (e) e.remove(); continue; }
+    if (!e) { e = document.createElement('div'); e.className = 'adi addraft'; c.appendChild(e); }
+    e.textContent = title || '新条目'; out.push(e);
+  }
+  return out;
+}
+function hideAdDraft() { $$('.addraft').forEach((e) => e.remove()); }
+// 拖完松手时浏览器还会补一个 click，别让它触发日期头的「进入这一天」
+function eatClick() {
+  const off = () => { document.removeEventListener('click', on, true); document.removeEventListener('pointerdown', off, true); };
+  const on = (e) => { if (!e.detail) return; off(); e.stopPropagation(); e.preventDefault(); };
+  document.addEventListener('click', on, true); document.addEventListener('pointerdown', off, true);
+}
 function overInbox(x, y) { const ib = $('#inbox'); if (isMobile() && !ib.classList.contains('open')) return false; const r = ib.getBoundingClientRect(); return x >= r.left && x < r.right && y >= r.top && y <= r.bottom; }
 
 // 选中块：按手指位置判断，不看点到的是哪个元素（iPhone 上把手可能点不中）
@@ -2646,6 +2680,11 @@ function beginPress(target, x, y, touch) {
     d = { kind: 'move', ad: true, id: it.id, el: adi, date: adi.closest('.adc').dataset.date, seg: { s: 0, e: 60 } };
     Object.assign(d, { x0: x, y0: y, x, y, touch, active: false, grab: 15, gOff: 0 });
     return d;
+  }
+  // 鼠标在日期头或全天行的空白处按下：拖动 = 新建全天，横着拖过几天就是连续几天
+  if (!touch && target.closest('.row.head .clip, .row.allday .clip')) {
+    const date = adDateAt(x);
+    return date && { kind: 'adcreate', head: !!target.closest('.row.head'), date, x0: x, y0: y, x, y, touch, active: false };
   }
   if (hd && col) { const it = byId(+hd.dataset.id), date = col.dataset.date, sg = it && C.segmentOnDay(it, date, tz()), el = it && $(`.col[data-date="${date}"] .blk[data-id="${it.id}"]`); if (!sg || !el) return null; d = { kind: 'resize', edge: hd.dataset.edge, handle: true, hd, id: it.id, el, date, seg: sg }; }
   else if (ib) d = { kind: 'inbox', id: +ib.dataset.id, el: ib };
@@ -2767,7 +2806,7 @@ function loop() {
   const tick = () => {
     if (!drag || !drag.active) return;
     // 靠近上下边缘自动滚动，越靠边越快
-    const sc = $('.scroller');
+    const sc = drag.kind !== 'adcreate' && $('.scroller');
     if (sc) {
       const r = sc.getBoundingClientRect(), Z = 56; let v = 0;
       if (drag.x > r.left) {
@@ -2840,7 +2879,11 @@ function update() {
   const { x, y } = drag; const xc = drag.fl && drag.fl.lockX ? lockedX(x) : x; const c = colAt(xc, y);
   $('#inbox').classList.remove('drop'); $$('.adc.drop, #inbox [data-fd].drop').forEach((e) => e.classList.remove('drop'));
   let p = null;
-  if (drag.kind === 'create') {
+  if (drag.kind === 'adcreate') {
+    const d = adDateAt(x) || drag.date;
+    p = { from: d < drag.date ? d : drag.date, to: d < drag.date ? drag.date : d };
+    showAdDraft(p.from, p.to);
+  } else if (drag.kind === 'create') {
     const col = $('.col[data-date="' + drag.date + '"]'); if (!col) return;
     const r = col.getBoundingClientRect(); const m = Math.max(0, Math.min(1440, (y - r.top) / H() * 60));
     const an = Math.floor(drag.anchor / SNAP) * SNAP; let a, b;
@@ -2907,6 +2950,7 @@ function settle(fl, t, vanish) {
 }
 function cleanupDrag(d) {
   if (d && d.fl) d.fl.el.remove();
+  if (d && d.kind === 'adcreate') hideAdDraft();
   hideSlot(); $('#inbox').classList.remove('drop'); $$('.adc.drop, #inbox [data-fd].drop').forEach((e) => e.classList.remove('drop'));
   $$('.lifted, .dragging, .resizing, .pressing').forEach((e) => e.classList.remove('lifted', 'dragging', 'resizing', 'pressing'));
 }
@@ -2980,6 +3024,11 @@ async function finishInner() {
   if (drag && drag.dirty) { drag.dirty = false; update(); }
   const d = drag; drag = null; cancelAnimationFrame(rafId);
   const p = d.drop;
+  if (d.kind === 'adcreate') {
+    eatClick(); cleanupDrag(d);
+    if (p) { M.haptic(8); openEditor(null, { start: p.from, end: p.to > p.from ? p.to : null, allDay: true }); }
+    return;
+  }
   if (d.kind === 'create') {
     // 记下松手时虚线框实际的位置和高度，新卡片从这里弹到取整后的位置
     draftFrom = slotEl && slotEl.isConnected ? { date: d.date, ty: slotEl.style.transform, h: slotEl.style.height } : null;
@@ -3040,7 +3089,12 @@ async function finishInner() {
   M.quiet.add(newKey);
   pendingLand = { key: newKey, fl }; selDelay = LAND.duration - 60;
   try {
-    if (p.allDay) await updateItem(d.id, { start: p.allDay, end: null, allDay: true, tz: tz(), planDate: null }, '已改成全天');
+    if (p.allDay) {
+      // 连续几天的全天：整段一起挪，抓的是第几天，落下还是第几天
+      const cur = byId(d.id), multi = d.ad && cur && cur.allDay && cur.end && cur.end > cur.start, dd = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+      const st = multi ? C.addDays(p.allDay, -dd(cur.start, d.date)) : p.allDay;
+      await updateItem(d.id, { start: st, end: multi ? C.addDays(st, dd(cur.start, cur.end)) : null, allDay: true, tz: tz(), planDate: null }, d.ad ? '已移到 ' + (+st.slice(5, 7)) + '/' + (+st.slice(8)) : '已改成全天');
+    }
     else {
       const st = C.makeWall(p.date, p.s), en = C.wallAddMin(st, p.e - p.s);
       await updateItem(d.id, { start: st, end: en, allDay: false, tz: tz(), planDate: null }, d.kind === 'inbox' ? '已排到 ' + (+p.date.slice(5, 7)) + '/' + (+p.date.slice(8)) + ' ' + C.minToHM(p.s) : '已移到 ' + C.minToHM(p.s));
@@ -3053,12 +3107,14 @@ async function finishInner() {
 }
 function tap(d) {
   clearPress(d);
+  if (d.kind === 'adcreate' && d.head) return; // 点日期头：交给 click，进入这一天
   if (popOpen()) { closeModal(); return; }
   if (d.kind === 'resize' && d.handle) return;
   if (d.zone) { const it = byId(d.id); if (it) openEditor(it); return; }
   if (d.touch && d.kind === 'create' && S.sel) return clearSel();
   if (d.ad) { const it0 = byId(d.id); if (it0) openEditor(it0); return; }
   if (d.touch && d.kind === 'move') { if (!S.sel || S.sel.id !== d.id) return selectBlock(d.id, d.date); }
+  if (d.kind === 'adcreate') return openEditor(null, { start: d.date, allDay: true });
   if (d.kind === 'create') { const s = Math.floor(d.anchor / 30) * 30; return openEditor(null, { start: C.makeWall(d.date, s), end: C.makeWall(d.date, Math.min(1440, s + ND())) }); }
   const it = byId(d.id); if (it) openEditor(it);
 }
@@ -3067,6 +3123,7 @@ function cancelDrag() {
   DBG.log('cancel ' + d.kind);
   clearTimeout(d.timer); clearPress(d); cancelAnimationFrame(rafId);
   if (d.kind === 'resize' && d.active) render();
+  if (d.kind === 'adcreate' && d.active) eatClick();
   cleanupDrag(d);
   if (d.el) { d.el.classList.remove('lifted'); d.el.style.visibility = ''; }
   $$('.selui').forEach((u) => (u.style.visibility = ''));
@@ -3711,7 +3768,7 @@ function menuGoalsHTML() {
   }).join('');
 }
 function menuWeekHead() { const t = C.weekStart(today()); return (menuWeek === t ? '本周' : menuWeek === C.addDays(t, 7) ? '下周' : menuWeek === C.addDays(t, -7) ? '上周' : (+menuWeek.slice(5, 7)) + '月' + (+menuWeek.slice(8)) + '日那周') + ' · 第' + C.isoWeek(menuWeek) + '周'; }
-const BUILD = 'v1223-1';
+const BUILD = 'v1223-2';
 // iOS 有时不理 CSS，长按还是会开始选字：输入框以外一律拦掉
 document.addEventListener('selectstart', (e) => { const t = e.target.nodeType === 1 ? e.target : e.target.parentElement; if (!t || !t.closest('input,textarea,[contenteditable],.st-code code,.selectable')) e.preventDefault(); });
 const motionTag = () => (M.on() ? '动效开' : M.reduced() ? '动效关（系统减弱或设置）' : '动效关');
