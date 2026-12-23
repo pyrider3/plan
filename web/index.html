@@ -1597,9 +1597,11 @@ async function removeItem(id) {
 }
 async function toggleDone(id) {
   const it = byId(id); if (!it) return; const becomes = !it.done;
-  await updateItem(id, { done: becomes }, it.done ? '已取消完成' : null);
+  const chks = () => $$('[data-act="toggle"][data-id="' + id + '"]'), leaves = becomes && C.isInbox(it);
+  if (leaves) M.complete(chks(), true);
+  await updateItem(id, { done: becomes }, it.done ? '已取消完成' : leaves ? '已完成' : null);
   const now = byId(id); if (!now || now.done !== becomes) return;
-  M.complete($$('[data-act="toggle"][data-id="' + id + '"]'), becomes);
+  if (!leaves) M.complete(chks(), becomes);
   if (becomes) {
     const v = now.start && C.view(now, tz());
     if (v && v.date === today()) {
@@ -1699,19 +1701,18 @@ function renderOverdue() {
 }
 
 /* ---------- 收件箱 ---------- */
-const localYMD = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 function renderInbox() {
   const items = S.items.filter(C.isInbox).sort((a, b) => b.id - a.id);
   const bc = $('#ibxCount'); if (S.ibxN != null && S.ibxN !== items.length) M.anim(bc, [{ transform: 'scale(1.7)' }, { transform: 'none' }], M.SPR.bouncy);
   S.ibxN = items.length; bc.textContent = items.length || '';
-  const t0 = today(), doneToday = S.items.filter((it) => it.level === 'daily' && !it.start && !it.planDate && it.done && !it.archived && it.updatedAt && localYMD(it.updatedAt) === t0).sort((a, b) => b.id - a.id);
+  const t0 = today();
   const row = (it) => `<div class="ibx-item ${it.done ? 'done' : ''}" data-id="${it.id}" data-k="i${it.id}"><button class="chk ${it.done ? 'on' : ''}" style="position:relative;left:0;top:0;flex:none" data-act="toggle" data-id="${it.id}" aria-label="勾完成"></button><span class="t">${esc(it.title)}</span>${it.tags.length ? `<span class="tg">#${esc(it.tags[0])}</span>` : ''}</div>`;
   const tab = S.ibxTab, tabs = [['now', '即时'], ['day', '日规划'], ['week', '周规划']], ti = tabs.findIndex((x) => x[0] === tab);
   let sub = '', ph = '', body = '';
   if (tab === 'now') {
     // 文件夹在列表里原地展开/收起；展开的文件夹底下有一个小输入框，直接加到这个文件夹
     const fs = folders(), n = (f) => items.filter((x) => x.folder === f).length;
-    const inF = (f) => (it) => (it.folder || '') === f, rows = (f) => items.filter(inF(f)).map(row).join('') + doneToday.filter(inF(f)).map(row).join('');
+    const inF = (f) => (it) => (it.folder || '') === f, rows = (f) => items.filter(inF(f)).map(row).join('');
     sub = items.length + ' 条未排期'; ph = '想到什么先扔进来';
     const grp = (f) => { const op = S.ibxOpen.has(f); return `<div class="ibx-fg${op ? ' open' : ''}" data-fg="${esc(f)}"><div class="ibx-fold" data-fd="${esc(f)}"><button type="button" class="fh" data-fgo="${esc(f)}" aria-expanded="${op}"><i class="cv">›</i>${FICO}<span class="t">${esc(f)}</span><span class="n">${n(f) || ''}</span></button><button type="button" class="fm" data-fedit="${esc(f)}" aria-label="改名或删除「${esc(f)}」" title="改名或删除">⋯</button></div>${op ? `<div class="ibx-fbody">${rows(f)}<form class="ibx-fadd" data-fadd="${esc(f)}"><input placeholder="＋ 加到「${esc(f)}」" enterkeyhint="done" aria-label="加到「${esc(f)}」"></form></div>` : ''}</div>`; };
     body = `<div class="ibx-folds">${fs.map(grp).join('')}<button type="button" class="ibx-fnew" data-fnew>＋ 新建文件夹</button></div><div class="ibx-loose"${fs.length ? ' data-fd="" title="把文件夹里的卡片拖到这里就移出文件夹"' : ''}>${rows('') || (fs.length ? '' : '<div class="empty">空的。用上面的框，或者一句话录入里不带时间的内容，都会放进这里。</div>')}</div>`;
@@ -3710,7 +3711,7 @@ function menuGoalsHTML() {
   }).join('');
 }
 function menuWeekHead() { const t = C.weekStart(today()); return (menuWeek === t ? '本周' : menuWeek === C.addDays(t, 7) ? '下周' : menuWeek === C.addDays(t, -7) ? '上周' : (+menuWeek.slice(5, 7)) + '月' + (+menuWeek.slice(8)) + '日那周') + ' · 第' + C.isoWeek(menuWeek) + '周'; }
-const BUILD = 'v1220-2';
+const BUILD = 'v1223-1';
 // iOS 有时不理 CSS，长按还是会开始选字：输入框以外一律拦掉
 document.addEventListener('selectstart', (e) => { const t = e.target.nodeType === 1 ? e.target : e.target.parentElement; if (!t || !t.closest('input,textarea,[contenteditable],.st-code code,.selectable')) e.preventDefault(); });
 const motionTag = () => (M.on() ? '动效开' : M.reduced() ? '动效关（系统减弱或设置）' : '动效关');
